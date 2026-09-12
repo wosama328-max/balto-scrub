@@ -1,0 +1,716 @@
+"use client";
+
+import { useActionState, useEffect, useRef, useState } from "react";
+import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { ImageManager } from "@/components/admin/image-manager";
+import { saveProductAction } from "@/actions/admin/products";
+import { slugify } from "@/lib/slugify";
+import { cn } from "@/lib/utils";
+import {
+  COLOR_PRESETS,
+  FIT_PRESETS,
+  GENDER_PRESETS,
+  MATERIAL_PRESETS,
+  STANDARD_SIZES,
+  USAGE_PRESETS,
+} from "@/lib/constants";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  MAX_IMAGE_SIZE_BYTES,
+  MAX_PRODUCT_IMAGES,
+} from "@/lib/validation/product";
+import type { ProductFormState } from "@/lib/checkout-types";
+import type { CategoryInfo, ProductDetails } from "@/lib/db/types";
+
+const INITIAL_STATE: ProductFormState = { status: "idle" };
+
+type SizeRow = { size: string; stock: number };
+type ColorRow = { name: string; hex: string };
+
+function Switch({
+  checked,
+  onChange,
+  label,
+  description,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  description: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <p className="text-sm font-semibold">{label}</p>
+        <p className="mt-0.5 text-xs text-muted">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative h-6.5 w-11 shrink-0 cursor-pointer rounded-full border transition-colors",
+          checked ? "border-brand-ink bg-brand" : "border-line bg-surface"
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 size-5 rounded-full transition-all",
+            checked
+              ? "start-[calc(100%-1.375rem)] bg-white shadow-sm"
+              : "start-0.5 bg-white border border-line"
+          )}
+          aria-hidden
+        />
+      </button>
+    </div>
+  );
+}
+
+export function ProductForm({
+  mode,
+  product,
+  categories,
+  saved,
+  warning,
+}: {
+  mode: "create" | "edit";
+  product?: ProductDetails;
+  categories: CategoryInfo[];
+  saved?: boolean;
+  warning?: boolean;
+}) {
+  const [state, formAction, isPending] = useActionState(
+    saveProductAction,
+    INITIAL_STATE
+  );
+
+  const [name, setName] = useState(product?.name ?? "");
+  const [slug, setSlug] = useState(product?.slug ?? "");
+  const [slugTouched, setSlugTouched] = useState(mode === "edit");
+  const [description, setDescription] = useState(product?.description ?? "");
+  const [categoryId, setCategoryId] = useState(product?.category?.id ?? "");
+  const [material, setMaterial] = useState(product?.material ?? "");
+  const [gender, setGender] = useState(product?.gender ?? "");
+  const [fit, setFit] = useState(product?.fit ?? "");
+  const [usageNote, setUsageNote] = useState(product?.usageNote ?? "");
+  const [price, setPrice] = useState(product ? String(product.price) : "");
+  const [oldPrice, setOldPrice] = useState(
+    product?.oldPrice ? String(product.oldPrice) : ""
+  );
+  const [isActive, setIsActive] = useState(product?.isActive ?? true);
+  const [featured, setFeatured] = useState(product?.featured ?? false);
+
+  const [sizes, setSizes] = useState<SizeRow[]>(
+    product?.sizes.map((s) => ({ size: s.size, stock: s.stock })) ?? [
+      { size: "M", stock: 0 },
+    ]
+  );
+  const [colors, setColors] = useState<ColorRow[]>(
+    product?.colors.map((c) => ({ name: c.name, hex: c.hex })) ?? []
+  );
+
+  const [sizeError, setSizeError] = useState<string | null>(null);
+  const [colorError, setColorError] = useState<string | null>(null);
+
+  // --- new image files (managed so we can preview/remove before submit)
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [newFiles, setNewFiles] = useState<{ file: File; url: string }[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const f of newFiles) URL.revokeObjectURL(f.url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function syncInputFiles(next: File[]) {
+    const dt = new DataTransfer();
+    for (const file of next) dt.items.add(file);
+    if (fileInputRef.current) fileInputRef.current.files = dt.files;
+  }
+
+  function handleFilesSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const incoming = Array.from(event.target.files ?? []);
+    const valid = incoming.filter(
+      (f) =>
+        (ACCEPTED_IMAGE_TYPES as readonly string[]).includes(f.type) &&
+        f.size <= MAX_IMAGE_SIZE_BYTES
+    );
+    const currentFiles = newFiles.map((f) => f.file);
+    const merged = [...currentFiles, ...valid].slice(0, MAX_PRODUCT_IMAGES);
+    setNewFiles(
+      merged.map((file) => ({
+        file,
+        url: URL.createObjectURL(file),
+      }))
+    );
+    syncInputFiles(merged);
+  }
+
+  function removeNewFile(index: number) {
+    const target = newFiles[index];
+    if (target) URL.revokeObjectURL(target.url);
+    const nextFiles = newFiles
+      .filter((_, i) => i !== index)
+      .map((f) => f.file);
+    setNewFiles(newFiles.filter((_, i) => i !== index));
+    syncInputFiles(nextFiles);
+  }
+
+  // --- sizes editor
+  function updateSizeRow(index: number, patch: Partial<SizeRow>) {
+    setSizes((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
+    );
+  }
+
+  function addSizeRow(size = "") {
+    setSizes((rows) => [...rows, { size, stock: 0 }]);
+  }
+
+  function removeSizeRow(index: number) {
+    setSizes((rows) =>
+      rows.length <= 1 ? rows : rows.filter((_, i) => i !== index)
+    );
+  }
+
+  function addPreset(preset: string) {
+    setSizes((rows) => {
+      if (rows.some((r) => r.size.toUpperCase() === preset)) return rows;
+      const insertIndex = rows.findIndex((r) => r.size === "");
+      if (insertIndex !== -1) {
+        return rows.map((row, i) =>
+          i === insertIndex ? { ...row, size: preset } : row
+        );
+      }
+      return [...rows, { size: preset, stock: 0 }];
+    });
+  }
+
+  // --- colors editor
+  function updateColorRow(index: number, patch: Partial<ColorRow>) {
+    setColors((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
+    );
+  }
+
+  function addColorRow(color: ColorRow) {
+    setColors((rows) => {
+      if (rows.some((r) => r.name.trim() === color.name.trim())) return rows;
+      return [...rows, color];
+    });
+  }
+
+  function removeColorRow(index: number) {
+    setColors((rows) => rows.filter((_, i) => i !== index));
+  }
+
+  const fieldErrors = state.fieldErrors ?? {};
+
+  function validateBeforeSubmit(): boolean {
+    let ok = true;
+
+    const cleanSizes = sizes.filter((r) => r.size.trim().length > 0);
+    if (cleanSizes.length === 0) {
+      setSizeError("أضف مقاسًا واحدًا على الأقل");
+      ok = false;
+    } else if (sizes.some((r) => r.size.trim().length === 0)) {
+      setSizeError("أكمل أسماء جميع المقاسات أو احذف الصفوف الفارغة");
+      ok = false;
+    } else {
+      const upper = cleanSizes.map((r) => r.size.trim().toUpperCase());
+      if (new Set(upper).size !== upper.length) {
+        setSizeError("لا يمكن تكرار نفس المقاس مرتين");
+        ok = false;
+      } else {
+        setSizeError(null);
+      }
+    }
+
+    const cleanColors = colors.filter((c) => c.name.trim().length > 0);
+    if (colors.length !== cleanColors.length) {
+      setColorError("أكمل أسماء جميع الألوان أو احذف الصفوف الفارغة");
+      ok = false;
+    } else if (
+      new Set(cleanColors.map((c) => c.name.trim())).size !== cleanColors.length
+    ) {
+      setColorError("لا يمكن تكرار نفس اللون مرتين");
+      ok = false;
+    } else {
+      setColorError(null);
+    }
+
+    return ok;
+  }
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={validateBeforeSubmit}
+      className="space-y-6"
+      noValidate
+    >
+      <input type="hidden" name="id" value={product?.id ?? ""} />
+      <input type="hidden" name="isActive" value={String(isActive)} />
+      <input type="hidden" name="featured" value={String(featured)} />
+      <input
+        type="hidden"
+        name="sizes"
+        value={JSON.stringify(
+          sizes.map((r) => ({
+            size: r.size.trim(),
+            stock: Number(r.stock) || 0,
+          }))
+        )}
+      />
+      <input
+        type="hidden"
+        name="colors"
+        value={JSON.stringify(
+          colors.map((c) => ({ name: c.name.trim(), hex: c.hex }))
+        )}
+      />
+
+      {/* Saved banner */}
+      {saved && state.status !== "error" ? (
+        <div className="flex items-center gap-2.5 rounded-lg border border-success/25 bg-success/5 px-4 py-3 text-sm font-medium text-success">
+          <CheckCircle2 className="size-4.5 shrink-0" aria-hidden />
+          تم حفظ المنتج بنجاح
+        </div>
+      ) : null}
+      {warning && state.status !== "error" ? (
+        <div className="flex items-center gap-2.5 rounded-lg border border-warning/25 bg-warning/5 px-4 py-3 text-sm font-medium text-warning">
+          <AlertCircle className="size-4.5 shrink-0" aria-hidden />
+          تم حفظ المنتج لكن بعض الصور تعذر رفعها — أعد رفعها من قسم الصور.
+        </div>
+      ) : null}
+
+      {/* Error banner */}
+      {state.status === "error" && state.message ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-lg border border-danger/25 bg-danger/5 px-4 py-3 text-sm font-medium text-danger"
+        >
+          <AlertCircle className="size-4.5 shrink-0" aria-hidden />
+          {state.message}
+        </div>
+      ) : null}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_380px]">
+        {/* Main column */}
+        <div className="space-y-6">
+          {/* Basic info */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <h2 className="font-bold">البيانات الأساسية</h2>
+
+            <Input
+              label="اسم المنتج"
+              name="name"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!slugTouched) setSlug(slugify(e.target.value));
+              }}
+              error={fieldErrors.name}
+              required
+              placeholder="مثال: بالطو طبي كلاسيك"
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Input
+                label="الرابط (slug)"
+                name="slug"
+                dir="ltr"
+                className="text-left"
+                value={slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setSlug(e.target.value);
+                }}
+                error={fieldErrors.slug}
+                hint="يُستخدم في رابط صفحة المنتج"
+                required
+              />
+
+              <Select
+                label="التصنيف"
+                name="categoryId"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                error={fieldErrors.categoryId}
+                required
+                placeholder="اختر التصنيف"
+                options={categories.map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </div>
+
+            <Textarea
+              label="الوصف"
+              name="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              error={fieldErrors.description}
+              placeholder="وصف المنتج، الخامة، تفاصيل القَصّة والاستخدام..."
+              className="min-h-32"
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Input
+                label="السعر (ج.م)"
+                name="price"
+                type="number"
+                min={1}
+                step="0.01"
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                error={fieldErrors.price}
+                required
+                placeholder="850"
+              />
+              <Input
+                label="السعر القديم (اختياري)"
+                name="oldPrice"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={oldPrice}
+                onChange={(e) => setOldPrice(e.target.value)}
+                error={fieldErrors.oldPrice}
+                hint="اتركه فارغًا إن لم يكن هناك خصم"
+                placeholder="950"
+              />
+            </div>
+          </section>
+
+          {/* Attributes */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <h2 className="font-bold">مواصفات المنتج</h2>
+
+            <datalist id="materials-list">
+              {MATERIAL_PRESETS.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+            <datalist id="genders-list">
+              {GENDER_PRESETS.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+            <datalist id="fits-list">
+              {FIT_PRESETS.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+            <datalist id="usage-list">
+              {USAGE_PRESETS.map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Input
+                label="الخامة"
+                name="material"
+                list="materials-list"
+                value={material}
+                onChange={(e) => setMaterial(e.target.value)}
+                placeholder="مثال: قطن / بوليستر"
+              />
+              <Input
+                label="الجنس"
+                name="gender"
+                list="genders-list"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                placeholder="رجالي / نسائي / يونيسكس"
+              />
+              <Input
+                label="القصّة"
+                name="fit"
+                list="fits-list"
+                value={fit}
+                onChange={(e) => setFit(e.target.value)}
+                placeholder="Regular / Slim / Relaxed"
+              />
+              <Input
+                label="الاستخدام"
+                name="usageNote"
+                list="usage-list"
+                value={usageNote}
+                onChange={(e) => setUsageNote(e.target.value)}
+                placeholder="مستشفيات / معامل / عيادات"
+              />
+            </div>
+          </section>
+
+          {/* Sizes */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold">المقاسات والمخزون</h2>
+              <span className="text-xs text-muted">
+                المخزون إجمالي القطع المتاحة لكل مقاس
+              </span>
+            </div>
+
+            <datalist id="standard-sizes">
+              {STANDARD_SIZES.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+
+            <div className="space-y-2.5">
+              {sizes.map((row, index) => (
+                <div key={index} className="flex items-center gap-2.5">
+                  <input
+                    type="text"
+                    list="standard-sizes"
+                    value={row.size}
+                    onChange={(e) => updateSizeRow(index, { size: e.target.value })}
+                    placeholder="المقاس"
+                    aria-label={`مقاس رقم ${index + 1}`}
+                    className="input-base w-28 text-center font-semibold"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={row.stock}
+                    onChange={(e) =>
+                      updateSizeRow(index, {
+                        stock: e.target.value === "" ? 0 : Number(e.target.value),
+                      })
+                    }
+                    placeholder="المخزون"
+                    aria-label={`مخزون المقاس رقم ${index + 1}`}
+                    className="input-base flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeSizeRow(index)}
+                    disabled={sizes.length <= 1}
+                    className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-danger/5 hover:text-danger disabled:opacity-30"
+                    aria-label={`حذف المقاس رقم ${index + 1}`}
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {sizeError || fieldErrors.sizes ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {sizeError ?? fieldErrors.sizes}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {STANDARD_SIZES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => addPreset(preset)}
+                  className="cursor-pointer rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink/70 transition-colors hover:border-brand-line hover:text-brand-ink"
+                >
+                  + {preset}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => addSizeRow()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink/70 transition-colors hover:border-brand-line hover:text-brand-ink"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                مقاس مخصص
+              </button>
+            </div>
+          </section>
+
+          {/* Colors */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold">الألوان</h2>
+              <span className="text-xs text-muted">
+                اختياري — اترك القسم فارغًا إذا كان المنتج بلون واحد
+              </span>
+            </div>
+
+            {colors.length > 0 ? (
+              <div className="space-y-2.5">
+                {colors.map((row, index) => (
+                  <div key={index} className="flex items-center gap-2.5">
+                    <span
+                      className="size-10 shrink-0 rounded-lg border border-line"
+                      style={{ backgroundColor: row.hex }}
+                      aria-hidden
+                    />
+                    <input
+                      type="text"
+                      value={row.name}
+                      onChange={(e) => updateColorRow(index, { name: e.target.value })}
+                      placeholder="اسم اللون"
+                      aria-label={`اسم اللون رقم ${index + 1}`}
+                      className="input-base flex-1"
+                    />
+                    <input
+                      type="color"
+                      value={row.hex}
+                      onChange={(e) => updateColorRow(index, { hex: e.target.value })}
+                      aria-label={`لون رقم ${index + 1}`}
+                      className="h-10 w-14 shrink-0 cursor-pointer rounded-lg border border-line bg-white p-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeColorRow(index)}
+                      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-danger/5 hover:text-danger"
+                      aria-label={`حذف اللون رقم ${index + 1}`}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-5 text-center text-xs leading-6 text-muted">
+                لا توجد ألوان — المنتج سيُباع بلون موحد.
+              </p>
+            )}
+
+            {colorError || fieldErrors.colors ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {colorError ?? fieldErrors.colors}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {COLOR_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => addColorRow({ name: preset.name, hex: preset.hex })}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink/70 transition-colors hover:border-brand-line hover:text-brand-ink"
+                >
+                  <span
+                    className="size-3.5 rounded-full border border-line"
+                    style={{ backgroundColor: preset.hex }}
+                    aria-hidden
+                  />
+                  + {preset.name}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Images */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold">الصور</h2>
+              <span className="text-xs text-muted">
+                حتى {MAX_PRODUCT_IMAGES} صور — JPG / PNG / WebP / AVIF — بحد
+                أقصى 4MB للصورة
+              </span>
+            </div>
+
+            {/* Existing images (edit mode) */}
+            {mode === "edit" && product ? (
+              <ImageManager images={product.images} />
+            ) : null}
+
+            {/* Upload zone */}
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                name="images"
+                multiple
+                accept={ACCEPTED_IMAGE_TYPES.join(",")}
+                onChange={handleFilesSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-surface px-6 py-8 text-center transition-colors hover:border-brand-line"
+              >
+                <Plus className="size-6 text-brand-ink" aria-hidden />
+                <span className="text-sm font-semibold">
+                  {mode === "edit" ? "إضافة صور جديدة" : "اختر صور المنتج"}
+                </span>
+                <span className="text-xs text-muted">
+                  صور بخلفية نظيفة وإضاءة احترافية تعطي أفضل نتيجة
+                </span>
+              </button>
+
+              {newFiles.length > 0 ? (
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {newFiles.map((f, index) => (
+                    <div
+                      key={f.url}
+                      className="group relative aspect-[4/5] w-20 overflow-hidden rounded-lg border border-line"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={f.url}
+                        alt={f.file.name}
+                        className="size-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeNewFile(index)}
+                        className="absolute inset-0 grid cursor-pointer place-items-center bg-white/80 text-danger opacity-0 transition-opacity group-hover:opacity-100"
+                        aria-label={`إزالة ${f.file.name}`}
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+        </div>
+
+        {/* Side column */}
+        <aside className="space-y-6">
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <h2 className="font-bold">الحالة والتمييز</h2>
+            <Switch
+              checked={isActive}
+              onChange={setIsActive}
+              label="نشط في المتجر"
+              description="المنتجات غير النشطة لا تظهر للعملاء"
+            />
+            <div className="border-t border-line/70 pt-5">
+              <Switch
+                checked={featured}
+                onChange={setFeatured}
+                label="منتج مميز"
+                description="يظهر في قسم «الأكثر مبيعًا» بالصفحة الرئيسية"
+              />
+            </div>
+          </section>
+
+          <section className="card-surface space-y-4 p-5 sm:p-6">
+            <Button
+              type="submit"
+              className="w-full"
+              size="lg"
+              loading={isPending}
+            >
+              {mode === "create" ? "إنشاء المنتج" : "حفظ التغييرات"}
+            </Button>
+            <p className="text-center text-xs leading-6 text-muted">
+              {mode === "create"
+                ? "بعد إنشاء المنتج ستُنقل لصفحة التعديل لإدارة الصور"
+                : "سيتم حفظ التعديلات وتحديث المتجر فورًا"}
+            </p>
+          </section>
+        </aside>
+      </div>
+    </form>
+  );
+}

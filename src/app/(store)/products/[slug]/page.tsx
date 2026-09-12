@@ -1,0 +1,210 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ChevronLeft, MessageSquare, Truck } from "lucide-react";
+import { ProductGallery } from "@/components/products/product-gallery";
+import { AddToCartPanel } from "@/components/products/add-to-cart-panel";
+import { ProductGrid } from "@/components/products/product-card";
+import { Price } from "@/components/ui/price";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { getProductBySlug, getRelatedProducts } from "@/lib/db/products";
+import { getSiteUrl } from "@/lib/env";
+import { SITE } from "@/lib/constants";
+
+export const dynamic = "force-dynamic";
+
+type PageProps = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+
+  if (!product) {
+    return { title: "المنتج غير موجود" };
+  }
+
+  return {
+    title: product.name,
+    description:
+      product.description?.slice(0, 160) ??
+      `اشترِ ${product.name} من ${SITE.name} — دفع عند الاستلام وشحن لكل محافظات مصر.`,
+    alternates: { canonical: `/products/${product.slug}` },
+    openGraph: {
+      title: product.name,
+      description: product.description?.slice(0, 200) ?? undefined,
+      images: product.imageUrl ? [{ url: product.imageUrl }] : undefined,
+      type: "website",
+    },
+  };
+}
+
+export default async function ProductPage({ params }: PageProps) {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+
+  if (!product) notFound();
+
+  const related = await getRelatedProducts(product.id, 4);
+  const siteUrl = getSiteUrl();
+
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: product.description ?? undefined,
+    image: product.images.map((img) => img.url),
+    sku: product.id,
+    brand: { "@type": "Brand", name: SITE.name },
+    offers: {
+      "@type": "Offer",
+      url: `${siteUrl}/products/${product.slug}`,
+      priceCurrency: "EGP",
+      price: product.price,
+      availability: product.inStock
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+      itemCondition: "https://schema.org/NewCondition",
+    },
+  };
+
+  // Product attributes (نوع المنتج / الخامة / اللون / القصّة / الجنس / الاستخدام)
+  const attributes: { label: string; value: string }[] = [];
+  if (product.category) attributes.push({ label: "نوع المنتج", value: product.category.name });
+  if (product.material) attributes.push({ label: "الخامة", value: product.material });
+  if (product.colors.length > 0)
+    attributes.push({ label: "اللون", value: product.colors.map((c) => c.name).join(" / ") });
+  if (product.sizes.length > 0)
+    attributes.push({ label: "المقاسات", value: product.sizes.map((s) => s.size).join(" / ") });
+  if (product.fit) attributes.push({ label: "القصّة", value: product.fit });
+  if (product.gender) attributes.push({ label: "الجنس", value: product.gender });
+  if (product.usageNote) attributes.push({ label: "الاستخدام", value: product.usageNote });
+
+  return (
+    <div className="container-page py-8 sm:py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
+
+      {/* Breadcrumbs */}
+      <nav
+        aria-label="مسار التنقل"
+        className="flex flex-wrap items-center gap-1.5 text-sm text-muted"
+      >
+        <Link href="/" className="transition-colors hover:text-brand-ink">
+          الرئيسية
+        </Link>
+        <ChevronLeft className="size-3.5" aria-hidden />
+        <Link href="/products" className="transition-colors hover:text-brand-ink">
+          المنتجات
+        </Link>
+        {product.category ? (
+          <>
+            <ChevronLeft className="size-3.5" aria-hidden />
+            <Link
+              href={`/products?category=${product.category.slug}`}
+              className="transition-colors hover:text-brand-ink"
+            >
+              {product.category.name}
+            </Link>
+          </>
+        ) : null}
+        <ChevronLeft className="size-3.5" aria-hidden />
+        <span className="font-medium text-ink" aria-current="page">
+          {product.name}
+        </span>
+      </nav>
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-14">
+        {/* Gallery */}
+        <ProductGallery images={product.images} name={product.name} />
+
+        {/* Info */}
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            {product.category ? (
+              <Badge variant="neutral">{product.category.name}</Badge>
+            ) : null}
+            {product.hasDiscount ? (
+              <Badge variant="success">خصم {product.discountPercent}%</Badge>
+            ) : null}
+            {product.inStock ? (
+              <Badge variant="success">متوفر</Badge>
+            ) : (
+              <Badge variant="neutral">نفدت الكمية</Badge>
+            )}
+          </div>
+
+          <h1 className="mt-4 text-2xl font-bold leading-snug sm:text-3xl">
+            {product.name}
+          </h1>
+
+          <Price
+            price={product.price}
+            oldPrice={product.oldPrice}
+            size="lg"
+            className="mt-5"
+          />
+
+          {product.description ? (
+            <div className="mt-7 border-t border-line pt-6">
+              <h2 className="mb-3 text-sm font-bold text-ink">الوصف</h2>
+              <p className="whitespace-pre-line text-sm leading-8 text-muted sm:text-base">
+                {product.description}
+              </p>
+            </div>
+          ) : null}
+
+          {/* Colors + sizes + quantity + add to cart */}
+          <AddToCartPanel product={product} />
+
+          {/* Attributes */}
+          {attributes.length > 0 ? (
+            <div className="mt-9 border-t border-line pt-6">
+              <h2 className="mb-4 text-sm font-bold text-ink">
+                تفاصيل المنتج
+              </h2>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                {attributes.map((attr) => (
+                  <div key={attr.label} className="flex gap-2 text-sm">
+                    <dt className="shrink-0 text-muted">{attr.label}:</dt>
+                    <dd className="font-medium text-ink">{attr.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
+
+          {/* Delivery note */}
+          <div className="mt-7 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
+            <Truck className="size-4.5 shrink-0 text-brand-ink" aria-hidden />
+            شحن لكل محافظات مصر خلال 2-5 أيام عمل — الدفع عند الاستلام
+          </div>
+
+          {/* Reviews (honest empty state — no fabricated reviews) */}
+          <div className="mt-9 border-t border-line pt-6">
+            <h2 className="mb-4 text-sm font-bold text-ink">مراجعات العملاء</h2>
+            <EmptyState
+              icon={MessageSquare}
+              title="لا توجد مراجعات بعد"
+              description="لم يراجع أحد هذا المنتج حتى الآن."
+              className="py-10"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Related */}
+      {related.length > 0 ? (
+        <section className="mt-16 sm:mt-20">
+          <div className="mb-8">
+            <p className="section-kicker">استكمل إطلالتك</p>
+            <h2 className="mt-1.5 text-2xl font-bold">قد يعجبك أيضًا</h2>
+          </div>
+          <ProductGrid products={related} />
+        </section>
+      ) : null}
+    </div>
+  );
+}

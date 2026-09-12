@@ -1,0 +1,61 @@
+import type { Metadata } from "next";
+import { Header } from "@/components/layout/header";
+import { Footer } from "@/components/layout/footer";
+import { AnnouncementBar } from "@/components/layout/announcement-bar";
+import { MaintenanceView } from "@/components/layout/maintenance-view";
+import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
+import { getStoreSettings } from "@/lib/db/settings";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+// While the store is closed for maintenance, keep the closed store
+// out of search results.
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getStoreSettings();
+  if (settings.maintenanceMode) {
+    return { robots: { index: false, follow: false } };
+  }
+  return {};
+}
+
+export default async function StoreLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const settings = await getStoreSettings();
+
+  // Maintenance mode: visitors see the maintenance page. Admins can
+  // still preview the store (to verify changes) with a banner.
+  if (settings.maintenanceMode) {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return <MaintenanceView settings={settings} />;
+    }
+
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <MaintenanceBanner />
+        <Header />
+        <main className="flex-1">{children}</main>
+        <Footer settings={settings} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {settings.announcement ? (
+        <AnnouncementBar text={settings.announcement} />
+      ) : null}
+      <Header />
+      <main className="flex-1">{children}</main>
+      <Footer settings={settings} />
+    </div>
+  );
+}

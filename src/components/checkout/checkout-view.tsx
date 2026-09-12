@@ -1,0 +1,429 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ShieldCheck, ShoppingBag, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { getCartQuoteAction, createOrderAction } from "@/actions/checkout";
+import { cartStore, useCart } from "@/lib/cart/store";
+import { checkoutCustomerSchema } from "@/lib/validation/checkout";
+import { GOVERNORATES, MAX_QTY_PER_LINE } from "@/lib/constants";
+import { formatNumber, formatPrice } from "@/lib/format";
+import type { CartQuote } from "@/lib/checkout-types";
+
+type FormState = {
+  fullName: string;
+  phone: string;
+  governorate: string;
+  city: string;
+  address: string;
+  notes: string;
+};
+
+const INITIAL_FORM: FormState = {
+  fullName: "",
+  phone: "",
+  governorate: "",
+  city: "",
+  address: "",
+  notes: "",
+};
+
+export function CheckoutView() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const { items, count } = useCart();
+
+  const [form, setForm] = useState<FormState>(INITIAL_FORM);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [quote, setQuote] = useState<CartQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [, startNavigation] = useTransition();
+  const submittedRef = useRef(false);
+
+  // Fetch server-authoritative prices/stock for the checkout summary.
+  useEffect(() => {
+    if (count === 0) {
+      setQuoteLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setQuoteLoading(true);
+    getCartQuoteAction(
+      items.map((i) => ({
+        productId: i.productId,
+        size: i.size,
+        color: i.color,
+        quantity: i.quantity,
+      }))
+    )
+      .then((result) => {
+        if (cancelled) return;
+        setQuote(result);
+        setQuoteLoading(false);
+        // Keep the local cart in sync with real prices/stock.
+        cartStore.syncQuotes(
+          result.lines
+            .filter((l) => l.available)
+            .map((l) => ({
+              productId: l.productId,
+              size: l.size,
+              color: l.color,
+              price: l.price,
+              maxStock: Math.max(0, Math.min(l.stock, MAX_QTY_PER_LINE)),
+            }))
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setQuoteLoading(false);
+        setQuote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count === 0]);
+
+  if (count === 0) {
+    return (
+      <div className="container-page py-14 sm:py-20">
+        <EmptyState
+          icon={ShoppingBag}
+          title="لا يوجد ما يُطلب"
+          description="سلتك فارغة — أضف منتجات إلى السلة أولًا ثم أكمل الطلب."
+          action={
+            <Link
+              href="/products"
+              className="inline-flex h-12 items-center justify-center rounded-lg bg-brand px-8 text-base font-bold text-ink transition-colors hover:bg-brand-strong"
+            >
+              تسوق الآن
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const allAvailable = quote?.allAvailable ?? false;
+
+  function update<K extends keyof FormState>(key: K, value: string) {
+    setForm((f) => ({ ...f, [key]: value }));
+    setFieldErrors((prev) => {
+      if (!prev[key as string]) return prev;
+      const next = { ...prev };
+      delete next[key as string];
+      return next;
+    });
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    // Duplicate-submission guard.
+    if (submittedRef.current || isSubmitting) return;
+
+    const parsed = checkoutCustomerSchema.safeParse(form);
+    if (!parsed.success) {
+      const errors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "form");
+        if (!errors[key]) errors[key] = issue.message;
+      }
+      setFieldErrors(errors);
+      toast({
+        variant: "error",
+        title: "يرجى إكمال البيانات المطلوبة",
+      });
+      return;
+    }
+
+    if (!quote || !quote.allAvailable) {
+      toast({
+        variant: "error",
+        title: "راجع سلتك قبل التأكيد",
+        description: "أحد المنتجات غير متوفر بالكمية المطلوبة",
+      });
+      return;
+    }
+
+    submittedRef.current = true;
+    setIsSubmitting(true);
+
+    try {
+      const result = await createOrderAction({
+        ...parsed.data,
+        website: (
+          event.currentTarget.elements.namedItem("website") as
+            | HTMLInputElement
+            | null
+        )?.value,
+        items: quote.lines
+          .filter((l) => l.available)
+          .map((l) => ({
+            productId: l.productId,
+            size: l.size,
+            color: l.color,
+            quantity: l.quantity,
+          })),
+      });
+
+      if (result.ok) {
+        cartStore.clear();
+        toast({
+          variant: "success",
+          title: "تم تأكيد طلبك بنجاح",
+        });
+        startNavigation(() => {
+          router.replace(`/order-success?order=${result.orderNumber}`);
+        });
+      } else {
+        submittedRef.current = false;
+        setIsSubmitting(false);
+        if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+        toast({
+          variant: "error",
+          title: result.error,
+        });
+      }
+    } catch {
+      submittedRef.current = false;
+      setIsSubmitting(false);
+      toast({
+        variant: "error",
+        title: "تعذر إتمام الطلب",
+        description: "حدث خطأ في الاتصال — يرجى المحاولة مرة أخرى",
+      });
+    }
+  }
+
+  return (
+    <div className="container-page py-10 sm:py-14">
+      <header className="mb-8">
+        <h1 className="text-2xl font-bold sm:text-3xl">إتمام الطلب</h1>
+        <p className="mt-2 text-sm text-muted">
+          اكمل بيانات التوصيل — الدفع عند الاستلام، بدون أي دفع مقدم.
+        </p>
+      </header>
+
+      <form
+        onSubmit={handleSubmit}
+        className="grid items-start gap-6 lg:grid-cols-[1fr_380px] lg:gap-8"
+        noValidate
+      >
+        {/* Honeypot — invisible to humans */}
+        <input
+          type="text"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="hidden"
+        />
+
+        {/* Form */}
+        <div className="card-surface space-y-5 p-6">
+          <h2 className="text-lg font-bold">بيانات التوصيل</h2>
+
+          <Input
+            label="الاسم بالكامل"
+            name="fullName"
+            value={form.fullName}
+            onChange={(e) => update("fullName", e.target.value)}
+            error={fieldErrors.fullName}
+            required
+            autoComplete="name"
+            placeholder="مثال: أحمد محمد"
+          />
+
+          <Input
+            label="رقم الهاتف"
+            name="phone"
+            type="tel"
+            inputMode="numeric"
+            dir="ltr"
+            className="text-left"
+            value={form.phone}
+            onChange={(e) =>
+              update("phone", e.target.value.replace(/[^\d+]/g, ""))
+            }
+            error={fieldErrors.phone}
+            hint="سنتواصل معك على هذا الرقم لتأكيد الطلب"
+            required
+            autoComplete="tel"
+            placeholder="01012345678"
+          />
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Select
+              label="المحافظة"
+              name="governorate"
+              value={form.governorate}
+              onChange={(e) => update("governorate", e.target.value)}
+              error={fieldErrors.governorate}
+              required
+              placeholder="اختر المحافظة"
+              options={GOVERNORATES.map((g) => ({ value: g, label: g }))}
+            />
+
+            <Input
+              label="المدينة / المنطقة"
+              name="city"
+              value={form.city}
+              onChange={(e) => update("city", e.target.value)}
+              error={fieldErrors.city}
+              required
+              placeholder="مثال: مدينة نصر"
+            />
+          </div>
+
+          <Textarea
+            label="العنوان بالتفصيل"
+            name="address"
+            value={form.address}
+            onChange={(e) => update("address", e.target.value)}
+            error={fieldErrors.address}
+            required
+            placeholder="اسم الشارع، رقم العمارة، الدور، علامة مميزة..."
+          />
+
+          <Textarea
+            label="ملاحظات إضافية (اختياري)"
+            name="notes"
+            value={form.notes}
+            onChange={(e) => update("notes", e.target.value)}
+            error={fieldErrors.notes}
+            placeholder="أي تفاصيل تساعدنا في توصيل طلبك"
+          />
+        </div>
+
+        {/* Summary */}
+        <aside className="card-surface sticky top-24 p-6">
+          <h2 className="text-lg font-bold">ملخص الطلب</h2>
+
+          {quoteLoading ? (
+            <div className="mt-5 space-y-3">
+              {[0, 1].map((i) => (
+                <div key={i} className="flex gap-3">
+                  <Skeleton className="aspect-[4/5] w-14 shrink-0" />
+                  <div className="flex-1 space-y-2 py-1">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3.5 w-1/2" />
+                    <Skeleton className="h-3.5 w-1/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : quote ? (
+            <ul className="mt-5 space-y-4">
+              {quote.lines.map((line) => (
+                <li
+                  key={`${line.productId}-${line.size}-${line.color ?? ""}`}
+                  className="flex gap-3"
+                >
+                  <div className="relative aspect-[4/5] w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
+                    {line.imageUrl ? (
+                      <Image
+                        src={line.imageUrl}
+                        alt={line.name}
+                        fill
+                        sizes="56px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <Image
+                        src="/logo-official.jpg"
+                        alt={line.name}
+                        width={32}
+                        height={23}
+                        className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-1 text-sm font-semibold">
+                      {line.name || "منتج غير متوفر"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      مقاس {line.size}
+                      {line.color ? ` — ${line.color}` : ""} — ×
+                      {formatNumber(line.quantity)}
+                    </p>
+                    {line.available ? (
+                      <p className="mt-1 text-sm font-bold text-brand-ink">
+                        {formatPrice(line.lineSubtotal ?? 0)}
+                      </p>
+                    ) : (
+                      <div className="mt-1 flex items-center gap-2">
+                        <p className="text-xs font-semibold text-danger">
+                          {line.reason === "OUT_OF_STOCK"
+                            ? `المتاح حاليًا: ${formatNumber(line.stock)} فقط`
+                            : "غير متوفر"}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            cartStore.removeItem(
+                              line.productId,
+                              line.size,
+                              line.color
+                            )
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-danger"
+                        >
+                          <Trash2 className="size-3" aria-hidden />
+                          حذف
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-5 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-xs leading-6 text-warning">
+              تعذر تحديث أسعار السلة — تأكد من اتصالك ثم أعد تحميل الصفحة.
+            </p>
+          )}
+
+          {quote && quote.subtotal > 0 ? (
+            <div className="mt-5 flex items-center justify-between border-t border-line pt-5">
+              <span className="font-bold">الإجمالي</span>
+              <span className="text-xl font-bold text-brand-ink">
+                {formatPrice(quote.subtotal)}
+              </span>
+            </div>
+          ) : null}
+
+          {quote && !allAvailable ? (
+            <p className="mt-4 rounded-lg border border-danger/25 bg-danger/5 px-4 py-3 text-xs leading-6 text-danger">
+              يرجى حذف المنتجات غير المتوفرة من السلة قبل تأكيد الطلب.
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            size="lg"
+            className="mt-6 w-full"
+            loading={isSubmitting}
+            disabled={!quote || !allAvailable || quoteLoading}
+          >
+            تأكيد الطلب
+          </Button>
+
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs text-muted">
+            <ShieldCheck className="size-3.5 text-brand-ink" aria-hidden />
+            بياناتك محفوظة وتُستخدم لتوصيل طلبك فقط
+          </p>
+        </aside>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,189 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowLeft, ShoppingBag, Trash2 } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { QuantitySelector } from "@/components/ui/quantity-selector";
+import { useToast } from "@/components/ui/toast";
+import { cartStore, useCart } from "@/lib/cart/store";
+import { formatNumber, formatPrice } from "@/lib/format";
+
+export function CartView() {
+  const { items, count, subtotal } = useCart();
+  const { toast } = useToast();
+
+  if (count === 0) {
+    return (
+      <div className="container-page py-14 sm:py-20">
+        <EmptyState
+          icon={ShoppingBag}
+          title="سلتك فارغة"
+          description="لم تضف أي منتجات بعد — اكتشف تشكيلتنا الطبية واختر ما يناسبك."
+          action={
+            <Link
+              href="/products"
+              className="inline-flex h-12 items-center justify-center rounded-lg bg-brand px-8 text-base font-bold text-ink transition-colors hover:bg-brand-strong"
+            >
+              تسوق الآن
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="container-page py-10 sm:py-14">
+      <header className="mb-8">
+        <h1 className="text-2xl font-bold sm:text-3xl">سلة التسوق</h1>
+        <p className="mt-2 text-sm text-muted">
+          {formatNumber(count)} {count === 1 ? "قطعة" : "قطع"} في سلتك
+        </p>
+      </header>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px] lg:gap-8">
+        {/* Items */}
+        <ul className="card-surface divide-y divide-line/70">
+          {items.map((item) => (
+            <li
+              key={`${item.productId}-${item.size}-${item.color ?? ""}`}
+              className="flex gap-4 p-4 sm:p-5"
+            >
+              {/* Image */}
+              <Link
+                href={`/products/${item.slug}`}
+                className="relative block aspect-[4/5] w-20 shrink-0 overflow-hidden rounded-lg border border-line bg-surface sm:w-24"
+              >
+                {item.image ? (
+                  <Image
+                    src={item.image}
+                    alt={item.name}
+                    fill
+                    sizes="96px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <Image
+                    src="/logo-official.jpg"
+                    alt={item.name}
+                    width={48}
+                    height={35}
+                    className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                  />
+                )}
+              </Link>
+
+              {/* Details */}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link
+                      href={`/products/${item.slug}`}
+                      className="line-clamp-1 font-semibold transition-colors hover:text-brand-ink"
+                    >
+                      {item.name}
+                    </Link>
+                    <p className="mt-1 text-xs text-muted">
+                      المقاس:{" "}
+                      <span className="font-semibold text-ink/80">
+                        {item.size}
+                      </span>
+                      {item.color ? (
+                        <>
+                          <span className="mx-2 text-line">|</span>
+                          اللون:{" "}
+                          <span className="font-semibold text-ink/80">
+                            {item.color}
+                          </span>
+                        </>
+                      ) : null}
+                      <span className="mx-2 text-line">|</span>
+                      {formatPrice(item.price)} للقطعة
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cartStore.removeItem(item.productId, item.size, item.color);
+                      toast({
+                        variant: "info",
+                        title: "تم حذف المنتج من السلة",
+                      });
+                    }}
+                    className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-danger/5 hover:text-danger"
+                    aria-label={`حذف ${item.name} من السلة`}
+                  >
+                    <Trash2 className="size-4.5" aria-hidden />
+                  </button>
+                </div>
+
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4">
+                  <QuantitySelector
+                    size="sm"
+                    value={item.quantity}
+                    max={Math.min(item.maxStock, 10)}
+                    onChange={(next) =>
+                      cartStore.setQuantity(
+                        item.productId,
+                        item.size,
+                        item.color,
+                        next
+                      )
+                    }
+                    ariaLabel={`كمية ${item.name} مقاس ${item.size}`}
+                  />
+                  <p className="text-base font-bold text-brand-ink">
+                    {formatPrice(item.price * item.quantity)}
+                  </p>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {/* Summary */}
+        <aside className="card-surface sticky top-24 p-6">
+          <h2 className="text-lg font-bold">ملخص الطلب</h2>
+
+          <dl className="mt-5 space-y-3 text-sm">
+            <div className="flex items-center justify-between">
+              <dt className="text-muted">عدد القطع</dt>
+              <dd className="font-semibold">{formatNumber(count)}</dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-muted">المجموع الفرعي</dt>
+              <dd className="font-semibold">{formatPrice(subtotal)}</dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-muted">الشحن</dt>
+              <dd className="text-xs text-muted">يُحدد عند تأكيد الطلب</dd>
+            </div>
+          </dl>
+
+          <div className="mt-5 flex items-center justify-between border-t border-line pt-5">
+            <span className="font-bold">الإجمالي</span>
+            <span className="text-xl font-bold text-brand-ink">
+              {formatPrice(subtotal)}
+            </span>
+          </div>
+
+          <Link
+            href="/checkout"
+            className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 text-base font-bold text-ink transition-colors hover:bg-brand-strong active:translate-y-px"
+          >
+            إتمام الطلب
+            <ArrowLeft className="size-4.5" aria-hidden />
+          </Link>
+
+          <Link
+            href="/products"
+            className="mt-3 block text-center text-sm font-medium text-muted transition-colors hover:text-brand-ink"
+          >
+            متابعة التسوق
+          </Link>
+        </aside>
+      </div>
+    </div>
+  );
+}

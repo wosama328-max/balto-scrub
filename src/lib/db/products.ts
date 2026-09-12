@@ -1,0 +1,295 @@
+import { cache } from "react";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabasePublicConfig } from "@/lib/env";
+import { STORAGE_BUCKET } from "@/lib/constants";
+import type {
+  ProductColorInfo,
+  ProductColorRow,
+  ProductDetails,
+  ProductImageInfo,
+  ProductSizeInfo,
+  ProductSummary,
+  ProductImageRow,
+  ProductSizeRow,
+  ProductRow,
+  CategoryRow,
+  CategoryInfo,
+} from "@/lib/db/types";
+
+/* ---------------- helpers ---------------- */
+
+const SIZE_ORDER = [
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "3XL",
+  "4XL",
+  "5XL",
+];
+
+export function sizeCompare(a: string, b: string): number {
+  const ia = SIZE_ORDER.indexOf(a.toUpperCase());
+  const ib = SIZE_ORDER.indexOf(b.toUpperCase());
+  if (ia === -1 && ib === -1) return a.localeCompare(b, "ar");
+  if (ia === -1) return 1;
+  if (ib === -1) return -1;
+  return ia - ib;
+}
+
+function toNumber(value: number | string | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Resolves a product image reference to a URL.
+ * - Supabase Storage path (e.g. `products/{id}/x.jpg`) -> public URL
+ * - Full external URL (https://...) -> used as-is (demo seed photos)
+ */
+export function getProductImageUrl(
+  storagePath: string | null | undefined
+): string | null {
+  if (!storagePath) return null;
+  if (/^https?:\/\//i.test(storagePath)) return storagePath;
+  const { supabaseUrl } = getSupabasePublicConfig();
+  return `${supabaseUrl}/storage/v1/object/public/${STORAGE_BUCKET}/${storagePath}`;
+}
+
+/* ---------------- raw shapes ---------------- */
+
+const PRODUCT_SELECT =
+  "id, name, slug, description, price, old_price, is_active, featured, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+
+type RawProduct = Omit<ProductRow, "category_id"> & {
+  category_id?: string | null;
+  categories?: CategoryRow | CategoryRow[] | null;
+  product_images?: ProductImageRow[];
+  product_sizes?: ProductSizeRow[];
+  product_colors?: ProductColorRow[];
+};
+
+function toRawProduct(row: unknown): RawProduct {
+  return row as RawProduct;
+}
+
+function mapImages(rows: ProductImageRow[] | undefined): ProductImageInfo[] {
+  return (rows ?? [])
+    .slice()
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order ||
+        a.created_at.localeCompare(b.created_at)
+    )
+    .map((img) => ({
+      id: img.id,
+      url: getProductImageUrl(img.storage_path) ?? "",
+      storagePath: img.storage_path,
+      alt: img.alt,
+      sortOrder: img.sort_order,
+    }))
+    .filter((img) => img.url.length > 0);
+}
+
+function mapSizes(rows: ProductSizeRow[] | undefined): ProductSizeInfo[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a, b) => sizeCompare(a.size, b.size))
+    .map((s) => ({ id: s.id, size: s.size, stock: s.stock }));
+}
+
+function mapColors(rows: ProductColorRow[] | undefined): ProductColorInfo[] {
+  return (rows ?? []).map((c) => ({ id: c.id, name: c.name, hex: c.hex }));
+}
+
+function mapCategory(
+  row: CategoryRow | CategoryRow[] | null | undefined
+): CategoryInfo | null {
+  if (!row) return null;
+  // PostgREST returns many-to-one embeds as objects; be defensive
+  // in case an array sneaks through.
+  const single = Array.isArray(row) ? row[0] : row;
+  if (!single) return null;
+  return {
+    id: single.id,
+    name: single.name,
+    slug: single.slug,
+    description: single.description,
+  };
+}
+
+export function mapProduct(raw: RawProduct): ProductDetails {
+  const images = mapImages(raw.product_images);
+  const sizes = mapSizes(raw.product_sizes);
+  const colors = mapColors(raw.product_colors);
+  const price = toNumber(raw.price);
+  const oldPrice = raw.old_price === null ? null : toNumber(raw.old_price);
+  const hasDiscount = oldPrice !== null && oldPrice > price;
+  const totalStock = sizes.reduce((sum, s) => sum + s.stock, 0);
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    slug: raw.slug,
+    price,
+    oldPrice,
+    hasDiscount,
+    discountPercent: hasDiscount
+      ? Math.round(((oldPrice - price) / oldPrice) * 100)
+      : 0,
+    imageUrl: images[0]?.url ?? null,
+    category: mapCategory(raw.categories),
+    material: raw.material,
+    gender: raw.gender,
+    fit: raw.fit,
+    usageNote: raw.usage_note,
+    sizes: sizes.map((s) => ({ size: s.size, stock: s.stock })),
+    colors,
+    totalStock,
+    inStock: totalStock > 0,
+    isActive: raw.is_active,
+    featured: raw.featured,
+    description: raw.description,
+    images,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+  };
+}
+
+/* ---------------- queries (public store) ---------------- */
+
+export type ProductFilters = {
+  categorySlug?: string | null;
+  discountOnly?: boolean;
+};
+
+/** Active products, newest first. Optional category / offers filters. */
+export async function getActiveProducts(
+  filters: ProductFilters = {}
+): Promise<ProductSummary[]> {
+  const supabase = await createSupabaseServerClient();
+
+  let query = supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("is_active", true);
+
+  if (filters.categorySlug) {
+    query = query.eq("categories.slug", filters.categorySlug);
+  }
+  if (filters.discountOnly) {
+    query = query.not("old_price", "is", null).gt("old_price", 0);
+  }
+
+  // Manual display order (managed from the admin), newest first as
+  // a tie-breaker.
+  const { data, error } = await query
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(`Failed to load products: ${error.message}`);
+  return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+}
+
+/** Featured products = "الأكثر مبيعًا" on the home page. Falls back to latest. */
+export async function getBestSellers(
+  limit = 8
+): Promise<ProductSummary[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("is_active", true)
+    .eq("featured", true)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(`Failed to load products: ${error.message}`);
+  const featured = (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+  if (featured.length > 0) return featured;
+
+  // No featured products yet — fall back to the latest ones.
+  return getNewArrivals(limit);
+}
+
+/** Latest products = "وصل حديثًا". */
+export async function getNewArrivals(
+  limit = 4
+): Promise<ProductSummary[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(`Failed to load products: ${error.message}`);
+  return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+}
+
+export const getProductBySlug = cache(
+  async (slug: string): Promise<ProductDetails | null> => {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (error) throw new Error(`Failed to load product: ${error.message}`);
+    if (!data) return null;
+    return mapProduct(toRawProduct(data));
+  }
+);
+
+export const getRelatedProducts = cache(
+  async (excludeId: string, limit = 4): Promise<ProductSummary[]> => {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .eq("is_active", true)
+      .neq("id", excludeId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) throw new Error(`Failed to load products: ${error.message}`);
+    return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+  }
+);
+
+/* ---------------- queries (admin) ---------------- */
+
+export async function getAllProductsAdmin(): Promise<ProductDetails[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(`Failed to load products: ${error.message}`);
+  return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+}
+
+export async function getProductByIdAdmin(
+  id: string
+): Promise<ProductDetails | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(`Failed to load product: ${error.message}`);
+  if (!data) return null;
+  return mapProduct(toRawProduct(data));
+}

@@ -1,0 +1,141 @@
+import { cache } from "react";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  DEFAULT_HOME_SECTIONS,
+  DEFAULT_SETTINGS,
+  HOME_SECTION_IDS,
+  type HomeCategoriesCount,
+  type HomeSectionSetting,
+  type StoreSettings,
+} from "@/lib/settings-shared";
+
+export {
+  HOME_SECTION_IDS,
+  HOME_SECTION_LABELS,
+  DEFAULT_HOME_SECTIONS,
+  DEFAULT_SETTINGS,
+} from "@/lib/settings-shared";
+export type {
+  HomeCategoriesCount,
+  HomeSectionId,
+  HomeSectionSetting,
+  StoreSettings,
+} from "@/lib/settings-shared";
+
+type SettingsRow = { key: string; value: unknown };
+
+function isHomeSectionId(value: unknown): value is HomeSectionSetting["id"] {
+  return (
+    typeof value === "string" &&
+    (HOME_SECTION_IDS as readonly string[]).includes(value)
+  );
+}
+
+function mergeSettings(rows: SettingsRow[]): StoreSettings {
+  const map = new Map(rows.map((row) => [row.key, row.value]));
+
+  const bool = (key: string, fallback: boolean): boolean =>
+    typeof map.get(key) === "boolean" ? (map.get(key) as boolean) : fallback;
+
+  const str = (key: string, fallback: string): string => {
+    const value = map.get(key);
+    return typeof value === "string" && value.trim().length > 0
+      ? value
+      : fallback;
+  };
+
+  const nullableStr = (key: string): string | null => {
+    const value = map.get(key);
+    return typeof value === "string" && value.trim().length > 0
+      ? value.trim()
+      : null;
+  };
+
+  // Home sections: stored order wins; any NEW section ids added in a
+  // future app version are appended (enabled) so they still show up.
+  let homeSections: HomeSectionSetting[] = DEFAULT_HOME_SECTIONS;
+  const raw = map.get("home_sections");
+  if (Array.isArray(raw)) {
+    const stored = raw.filter(
+      (s): s is HomeSectionSetting =>
+        typeof s === "object" &&
+        s !== null &&
+        isHomeSectionId((s as HomeSectionSetting).id) &&
+        typeof (s as HomeSectionSetting).enabled === "boolean"
+    );
+    if (stored.length > 0) {
+      const seen = new Set(stored.map((s) => s.id));
+      const missing = DEFAULT_HOME_SECTIONS.filter((s) => !seen.has(s.id));
+      homeSections = [...stored, ...missing];
+    }
+  }
+
+  // Homepage categories grid size: "all" (or anything invalid) means
+  // no cap; a positive integer caps the grid at that many cards.
+  let homeCategoriesCount: HomeCategoriesCount = "all";
+  const rawCount = map.get("home_categories_count");
+  if (typeof rawCount === "number" && Number.isInteger(rawCount) && rawCount >= 1) {
+    homeCategoriesCount = rawCount;
+  }
+
+  return {
+    maintenanceMode: bool("maintenance_mode", DEFAULT_SETTINGS.maintenanceMode),
+    maintenanceMessage: str(
+      "maintenance_message",
+      DEFAULT_SETTINGS.maintenanceMessage
+    ),
+    announcement: nullableStr("announcement"),
+    storePhone: nullableStr("store_phone"),
+    storeEmail: nullableStr("store_email"),
+    whatsapp: nullableStr("whatsapp"),
+    facebookUrl: nullableStr("facebook_url"),
+    instagramUrl: nullableStr("instagram_url"),
+    shippingNote: str("shipping_note", DEFAULT_SETTINGS.shippingNote),
+    homeSections,
+    heroImage: nullableStr("hero_image"),
+    homeCategoriesCount,
+  };
+}
+
+/**
+ * Reads store settings. NEVER throws: if the settings table is
+ * unreachable, defaults are returned so the storefront keeps
+ * working (fail-open by design — settings are enhancements, not
+ * dependencies).
+ */
+export const getStoreSettings = cache(async (): Promise<StoreSettings> => {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("settings")
+      .select("key, value");
+
+    if (error) throw new Error(error.message);
+    return mergeSettings((data ?? []) as SettingsRow[]);
+  } catch (err) {
+    console.error("[settings] falling back to defaults:", err);
+    return DEFAULT_SETTINGS;
+  }
+});
+
+/**
+ * Admin-only health check: is the settings table present and
+ * readable? Used to show a proactive warning on /admin/settings
+ * instead of failing at save time.
+ */
+export async function checkSettingsTableAdmin(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.from("settings").select("key").limit(1);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "unknown error",
+    };
+  }
+}

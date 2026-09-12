@@ -1,0 +1,178 @@
+/**
+ * Database entity types (manual — matches sql/01_schema.sql).
+ * Numeric columns are coerced to `number` in the mapper functions
+ * (PostgREST may return numerics as strings in some configurations).
+ */
+
+export type OrderStatus =
+  | "pending"
+  | "confirmed"
+  | "preparing"
+  | "shipped"
+  | "delivered"
+  | "cancelled";
+
+export type CategoryRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type ProductColorRow = {
+  id: string;
+  product_id: string;
+  name: string;
+  hex: string;
+};
+
+export type ProductRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  category_id: string | null;
+  material: string | null;
+  gender: string | null;
+  fit: string | null;
+  usage_note: string | null;
+  price: number | string;
+  old_price: number | string | null;
+  is_active: boolean;
+  featured: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProductImageRow = {
+  id: string;
+  product_id: string;
+  storage_path: string;
+  alt: string | null;
+  sort_order: number;
+  created_at: string;
+};
+
+export type ProductSizeRow = {
+  id: string;
+  product_id: string;
+  size: string;
+  stock: number;
+};
+
+export type OrderRow = {
+  id: string;
+  order_number: string;
+  customer_name: string;
+  phone: string;
+  governorate: string;
+  city: string;
+  address: string;
+  notes: string | null;
+  subtotal: number;
+  total: number;
+  status: OrderStatus;
+  created_at: string;
+};
+
+export type OrderItemRow = {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  product_name: string;
+  product_slug: string | null;
+  image_storage_path: string | null;
+  size: string;
+  color: string | null;
+  quantity: number;
+  unit_price: number;
+  subtotal: number;
+};
+
+/* ---------------- Domain (mapped) types ---------------- */
+
+export type ProductSizeInfo = {
+  id: string;
+  size: string;
+  stock: number;
+};
+
+export type ProductImageInfo = {
+  id: string;
+  url: string;
+  storagePath: string;
+  alt: string | null;
+  sortOrder: number;
+};
+
+export type ProductColorInfo = {
+  id: string;
+  name: string;
+  hex: string;
+};
+
+export type CategoryInfo = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+};
+
+export type ProductSummary = {
+  id: string;
+  name: string;
+  slug: string;
+  price: number;
+  oldPrice: number | null;
+  hasDiscount: boolean;
+  discountPercent: number;
+  imageUrl: string | null;
+  category: CategoryInfo | null;
+  material: string | null;
+  gender: string | null;
+  fit: string | null;
+  usageNote: string | null;
+  sizes: { size: string; stock: number }[];
+  colors: ProductColorInfo[];
+  totalStock: number;
+  inStock: boolean;
+  isActive: boolean;
+  featured: boolean;
+};
+
+export type ProductDetails = ProductSummary & {
+  description: string | null;
+  images: ProductImageInfo[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdminOrder = OrderRow;
+
+export type OrderWithItems = {
+  order: OrderRow;
+  items: OrderItemRow[];
+};
+
+export type DashboardStats = {
+  totalOrders: number;
+  pendingOrders: number;
+  confirmedOrders: number;
+  preparingOrders: number;
+  shippedOrders: number;
+  deliveredOrders: number;
+  cancelledOrders: number;
+  totalSales: number;
+  recentOrders: {
+    id: string;
+    order_number: string;
+    customer_name: string;
+    total: number;
+    status: OrderStatus;
+    created_at: string;
+  }[];
+  salesLast7Days: { day: string; total: number }[];
+};

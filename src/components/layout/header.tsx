@@ -1,0 +1,192 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Menu, ShoppingBag, X } from "lucide-react";
+import { useCart } from "@/lib/cart/store";
+import { cn } from "@/lib/utils";
+import { SITE } from "@/lib/constants";
+
+const NAV_LINKS = [
+  { href: "/", label: "الرئيسية" },
+  { href: "/products", label: "المنتجات" },
+  { href: "/products?category=balto", label: "البالطو" },
+  { href: "/products?category=scrubs", label: "الاسكراب" },
+  { href: "/#contact", label: "تواصل معنا" },
+];
+
+export function Header() {
+  const pathname = usePathname();
+  const { count } = useCart();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close the mobile drawer on navigation.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  // Lock body scroll while the drawer is open.
+  useEffect(() => {
+    if (!menuOpen) return;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [menuOpen]);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-white">
+      <div className="container-page flex h-16 items-center justify-between gap-4">
+        {/* Logo (right in RTL) */}
+        <Link
+          href="/"
+          className="flex shrink-0 items-center"
+          aria-label={`${SITE.name} — الرئيسية`}
+        >
+          <Image
+            src="/logo-official.jpg"
+            alt={`شعار ${SITE.name}`}
+            width={56}
+            height={41}
+            className="h-10 w-auto rounded-md object-cover"
+            priority
+          />
+        </Link>
+
+        {/* Center navigation (desktop) */}
+        <nav
+          className="hidden items-center gap-1 md:flex"
+          aria-label="التنقل الرئيسي"
+        >
+          {NAV_LINKS.map((link) => {
+            const path = link.href.split("?")[0] ?? link.href;
+            const active =
+              link.href === "/"
+                ? pathname === "/"
+                : pathname === path &&
+                  (link.href.includes("?") ? true : !pathname.startsWith(path + "/"));
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={cn(
+                  "rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-brand-soft text-brand-ink"
+                    : "text-ink/70 hover:bg-surface hover:text-ink"
+                )}
+                aria-current={active ? "page" : undefined}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Actions (cart on the left in RTL) */}
+        <div className="flex items-center gap-1.5">
+          <Link
+            href="/cart"
+            className="relative grid size-10 place-items-center rounded-lg text-ink/70 transition-colors hover:bg-surface hover:text-ink"
+            aria-label={`السلة (${count} قطعة)`}
+          >
+            <ShoppingBag className="size-5" aria-hidden />
+            {count > 0 ? (
+              <span
+                className="absolute -top-0.5 -end-0.5 grid min-w-5 place-items-center rounded-full bg-brand px-1 text-[11px] font-bold leading-5 text-ink"
+                aria-hidden
+              >
+                {count > 99 ? "99+" : count}
+              </span>
+            ) : null}
+          </Link>
+
+          <Link
+            href="/products"
+            className="hidden h-10 items-center rounded-lg bg-brand px-5 text-sm font-bold text-ink transition-colors hover:bg-brand-strong sm:inline-flex"
+          >
+            تسوق الآن
+          </Link>
+
+          <button
+            type="button"
+            className="grid size-10 place-items-center rounded-lg text-ink/70 transition-colors hover:bg-surface hover:text-ink md:hidden"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? "إغلاق القائمة" : "فتح القائمة"}
+          >
+            {menuOpen ? (
+              <X className="size-5" aria-hidden />
+            ) : (
+              <Menu className="size-5" aria-hidden />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile drawer */}
+      {menuOpen ? (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <div
+            className="absolute inset-0 bg-ink/30"
+            onClick={() => setMenuOpen(false)}
+            aria-hidden
+          />
+          <nav
+            className="absolute inset-y-0 end-0 flex w-72 max-w-[85vw] flex-col gap-1 border-s border-line bg-white p-5 shadow-card-hover"
+            aria-label="قائمة الجوال"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <Image
+                src="/logo-official.jpg"
+                alt={SITE.name}
+                width={52}
+                height={38}
+                className="h-11 w-auto rounded-md object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface hover:text-ink"
+                aria-label="إغلاق القائمة"
+              >
+                <X className="size-5" aria-hidden />
+              </button>
+            </div>
+
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="rounded-lg px-4 py-3 text-base font-medium text-ink/80 transition-colors hover:bg-surface hover:text-ink"
+              >
+                {link.label}
+              </Link>
+            ))}
+
+            <Link
+              href="/cart"
+              className="flex items-center justify-between rounded-lg px-4 py-3 text-base font-medium text-ink/80 transition-colors hover:bg-surface hover:text-ink"
+            >
+              السلة
+              {count > 0 ? (
+                <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-ink">
+                  {count}
+                </span>
+              ) : null}
+            </Link>
+
+            <Link
+              href="/products"
+              className="mt-3 inline-flex h-12 items-center justify-center rounded-lg bg-brand px-5 text-sm font-bold text-ink transition-colors hover:bg-brand-strong"
+            >
+              تسوق الآن
+            </Link>
+          </nav>
+        </div>
+      ) : null}
+    </header>
+  );
+}
