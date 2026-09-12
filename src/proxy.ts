@@ -6,8 +6,10 @@ import { getSupabasePublicConfig } from "@/lib/env";
  * Protects /admin routes server-side (defense layer 1; the admin layout
  * re-checks the session on every render — defense layer 2) and keeps
  * the auth session fresh while navigating the dashboard.
+ *
+ * Next.js 16 renamed the "middleware" convention to "proxy".
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const { pathname } = request.nextUrl;
 
