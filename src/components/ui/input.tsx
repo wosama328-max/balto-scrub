@@ -71,6 +71,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           id={inputId}
+          // Browser extensions (e.g. RTL helpers) inject attributes like
+          // data-rtl-listener on inputs before hydration — suppress the
+          // harmless attribute-mismatch warning.
+          suppressHydrationWarning
           className={cn("input-base", error && "border-danger/60", className)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined}
@@ -102,6 +106,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           ref={ref}
           id={inputId}
+          suppressHydrationWarning
           className={cn(
             "input-base min-h-24 resize-y leading-6",
             error && "border-danger/60",
@@ -142,6 +147,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           id={inputId}
+          suppressHydrationWarning
           className={cn("input-base appearance-none", error && "border-danger/60", className)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined}

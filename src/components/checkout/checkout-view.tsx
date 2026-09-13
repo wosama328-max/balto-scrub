@@ -4,18 +4,22 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, ShoppingBag, Trash2 } from "lucide-react";
+import { ShieldCheck, ShoppingBag, Tag, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { getCartQuoteAction, createOrderAction } from "@/actions/checkout";
+import {
+  getCartQuoteAction,
+  createOrderAction,
+  validateCouponAction,
+} from "@/actions/checkout";
 import { cartStore, useCart } from "@/lib/cart/store";
 import { checkoutCustomerSchema } from "@/lib/validation/checkout";
 import { GOVERNORATES, MAX_QTY_PER_LINE } from "@/lib/constants";
 import { formatNumber, formatPrice } from "@/lib/format";
-import type { CartQuote } from "@/lib/checkout-types";
+import type { AppliedCoupon, CartQuote } from "@/lib/checkout-types";
 
 type FormState = {
   fullName: string;
@@ -45,6 +49,12 @@ export function CheckoutView() {
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Coupon state
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponChecking, setCouponChecking] = useState(false);
   const [, startNavigation] = useTransition();
   const submittedRef = useRef(false);
 
@@ -165,6 +175,7 @@ export function CheckoutView() {
             | HTMLInputElement
             | null
         )?.value,
+        couponCode: appliedCoupon?.code ?? null,
         items: quote.lines
           .filter((l) => l.available)
           .map((l) => ({
@@ -394,11 +405,109 @@ export function CheckoutView() {
           )}
 
           {quote && quote.subtotal > 0 ? (
-            <div className="mt-5 flex items-center justify-between border-t border-line pt-5">
-              <span className="font-bold">الإجمالي</span>
-              <span className="text-xl font-bold text-brand-ink">
-                {formatPrice(quote.subtotal)}
-              </span>
+            <div className="mt-5 space-y-3 border-t border-line pt-5 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted">المجموع الفرعي</span>
+                <span className="font-semibold">{formatPrice(quote.subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted">الشحن</span>
+                <span
+                  className={
+                    quote.shippingFee === 0
+                      ? "font-semibold text-brand-ink"
+                      : "font-semibold"
+                  }
+                >
+                  {quote.shippingFee === 0 ? "مجاني 🎉" : formatPrice(quote.shippingFee)}
+                </span>
+              </div>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-brand-ink">
+                    <Tag className="size-3.5" aria-hidden />
+                    {appliedCoupon.label}
+                    <button
+                      type="button"
+                      onClick={() => setAppliedCoupon(null)}
+                      className="grid size-5 cursor-pointer place-items-center rounded text-muted hover:text-danger"
+                      aria-label="إزالة الكوبون"
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </span>
+                  <span className="font-semibold text-brand-ink">
+                    −{formatPrice(appliedCoupon.discount)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex items-center justify-between border-t border-line pt-3">
+                <span className="font-bold">الإجمالي</span>
+                <span className="text-xl font-bold text-brand-ink">
+                  {formatPrice(
+                    Math.max(
+                      0,
+                      quote.total - (appliedCoupon?.discount ?? 0)
+                    )
+                  )}
+                </span>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Coupon */}
+          {quote && quote.subtotal > 0 ? (
+            <div className="mt-4">
+              {appliedCoupon ? (
+                <p className="rounded-lg border border-brand-line bg-brand-soft/60 px-3.5 py-2.5 text-xs font-semibold leading-5 text-brand-ink">
+                  الكوبون {appliedCoupon.code} مُطبَّق — هيُخصم عند تأكيد الطلب
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <Input
+                        label="كود خصم (اختياري)"
+                        name="couponCode"
+                        dir="ltr"
+                        className="text-left uppercase"
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          setCouponError(null);
+                        }}
+                        placeholder="SAVE50"
+                        error={couponError ?? undefined}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-11"
+                      loading={couponChecking}
+                      disabled={couponInput.trim().length < 3}
+                      onClick={async () => {
+                        if (!quote || couponChecking) return;
+                        setCouponChecking(true);
+                        setCouponError(null);
+                        const result = await validateCouponAction(
+                          couponInput,
+                          quote.subtotal
+                        );
+                        setCouponChecking(false);
+                        if (result.ok) {
+                          setAppliedCoupon(result.coupon);
+                          setCouponInput("");
+                        } else {
+                          setCouponError(result.error);
+                        }
+                      }}
+                    >
+                      تطبيق
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           ) : null}
 

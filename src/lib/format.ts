@@ -44,3 +44,14 @@ export function formatWeekday(date: Date): string {
     weekday: "short",
   }).format(date);
 }
+
+/** Human visit duration, e.g. "25 ث" / "3 د 25 ث" / "1 س 5 د". */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${formatNumber(hours)} س ${formatNumber(minutes)} د`;
+  if (minutes > 0) return `${formatNumber(minutes)} د ${formatNumber(secs)} ث`;
+  return `${formatNumber(secs)} ث`;
+}

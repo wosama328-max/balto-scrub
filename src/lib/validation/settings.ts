@@ -64,6 +64,8 @@ export const settingsSchema = z
       .max(120, "ملاحظة الشحن طويلة جدًا"),
     heroImage: optionalImageUrl,
     homeCategoriesCount,
+    offersEnabled: z.boolean(),
+    offersImage: optionalImageUrl,
     homeSections: z
       .array(
         z.object({

@@ -19,6 +19,8 @@ const VALID_SETTINGS = {
   heroImage: null,
   homeCategoriesCount: "all",
   homeSections: DEFAULT_HOME_SECTIONS,
+  offersEnabled: true,
+  offersImage: null,
 };
 
 describe("settings schema", () => {

@@ -5,12 +5,20 @@ import Link from "next/link";
 import { useState } from "react";
 import { ShoppingCart } from "lucide-react";
 import { Price } from "@/components/ui/price";
+import { WishlistButton } from "@/components/products/wishlist-button";
 import { useToast } from "@/components/ui/toast";
 import { cartStore } from "@/lib/cart/store";
 import { cn } from "@/lib/utils";
 import type { ProductSummary } from "@/lib/db/types";
 
-export function ProductCard({ product }: { product: ProductSummary }) {
+export function ProductCard({
+  product,
+  priority = false,
+}: {
+  product: ProductSummary;
+  /** true for the first cards above the fold (LCP candidates). */
+  priority?: boolean;
+}) {
   const { toast } = useToast();
   const [selectedSize, setSelectedSize] = useState<string | null>(
     product.sizes.find((s) => s.stock > 0)?.size ?? null
@@ -55,11 +63,19 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         className="relative block aspect-[4/5] overflow-hidden bg-surface"
         aria-label={product.name}
       >
+        <WishlistButton
+          productId={product.id}
+          slug={product.slug}
+          name={product.name}
+          image={product.imageUrl}
+          floating
+        />
         {product.imageUrl ? (
           <Image
             src={product.imageUrl}
             alt={product.name}
             fill
+            priority={priority}
             sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
           />
@@ -70,6 +86,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
               alt={product.name}
               width={96}
               height={70}
+              priority={priority}
               className="w-auto rounded-md opacity-80"
             />
           </span>
@@ -91,7 +108,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
       </Link>
 
       {/* Body */}
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      <div className="flex flex-1 flex-col gap-2 p-3.5 sm:p-4">
         <Link
           href={`/products/${product.slug}`}
           className="line-clamp-1 font-semibold leading-6 text-ink transition-colors hover:text-brand-ink"
@@ -99,7 +116,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           {product.name}
         </Link>
 
-        <p className="text-xs text-muted">
+        <p className="line-clamp-1 text-xs text-muted">
           {[product.category?.name, product.material]
             .filter(Boolean)
             .join(" · ")}
@@ -107,9 +124,12 @@ export function ProductCard({ product }: { product: ProductSummary }) {
 
         <Price price={product.price} oldPrice={product.oldPrice} />
 
-        {/* Colors hint */}
+        {/* Colors hint — desktop only (kept compact on mobile) */}
         {product.colors.length > 0 ? (
-          <div className="flex items-center gap-1.5" aria-label="الألوان المتاحة">
+          <div
+            className="hidden items-center gap-1.5 sm:flex"
+            aria-label="الألوان المتاحة"
+          >
             {product.colors.slice(0, 5).map((color) => (
               <span
                 key={color.id}
@@ -126,8 +146,8 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           </div>
         ) : null}
 
-        {/* Sizes */}
-        <div className="mt-1 flex flex-wrap gap-1.5">
+        {/* Sizes — desktop only (choose size on the product page/mobile) */}
+        <div className="mt-1 hidden flex-wrap gap-1.5 sm:flex">
           {product.sizes.slice(0, 6).map((s) => {
             const isSelected = selectedSize === s.size;
             const disabled = s.stock <= 0;
@@ -179,11 +199,22 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   );
 }
 
-export function ProductGrid({ products }: { products: ProductSummary[] }) {
+export function ProductGrid({
+  products,
+  eagerCount = 0,
+}: {
+  products: ProductSummary[];
+  /** How many leading cards to eager-load (above-the-fold rows only). */
+  eagerCount?: number;
+}) {
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
-      {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+      {products.map((product, index) => (
+        <ProductCard
+          key={product.id}
+          product={product}
+          priority={index < eagerCount}
+        />
       ))}
     </div>
   );

@@ -25,8 +25,23 @@ export type QuoteLine = {
 export type CartQuote = {
   lines: QuoteLine[];
   subtotal: number;
+  /** رسوم الشحن المحسوبة (0 = شحن مجاني فوق الحد). */
+  shippingFee: number;
+  /** الإجمالي النهائي قبل الكوبون. */
+  total: number;
   allAvailable: boolean;
 };
+
+/** نتيجة التحقق من كوبون خصم. */
+export type AppliedCoupon = {
+  code: string;
+  discount: number;
+  label: string;
+};
+
+export type CouponValidationResult =
+  | { ok: true; coupon: AppliedCoupon }
+  | { ok: false; error: string };
 
 export type CreateOrderResult =
   | { ok: true; orderNumber: string; total: number }
@@ -49,6 +64,8 @@ export type SettingsFormState = {
   fieldErrors?: Record<string, string>;
   /** Saved hero image URL — echoed back so the form stays in sync. */
   heroImage?: string | null;
+  /** Saved offers-card image URL — echoed back so the form stays in sync. */
+  offersImage?: string | null;
 };
 
 export type CategoryFormState = {

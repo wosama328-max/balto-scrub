@@ -42,6 +42,10 @@ export type StoreSettings = {
   /** Hero image URL (Supabase Storage public URL). null = best-seller fallback. */
   heroImage: string | null;
   homeCategoriesCount: HomeCategoriesCount;
+  /** بطاقة «العروض» الثابتة في قسم التصنيفات بالصفحة الرئيسية. */
+  offersEnabled: boolean;
+  /** صورة بطاقة العروض. null = صورة أول منتج عليه خصم. */
+  offersImage: string | null;
 };
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionSetting[] =
@@ -61,4 +65,6 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   homeSections: DEFAULT_HOME_SECTIONS,
   heroImage: null,
   homeCategoriesCount: "all",
+  offersEnabled: true,
+  offersImage: null,
 };

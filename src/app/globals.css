@@ -104,4 +104,18 @@
   .section-kicker {
     @apply text-sm font-bold text-brand-ink;
   }
+
+  /* Slim bar sweeping across the top while a route is loading */
+  .loading-bar {
+    animation: loading-bar 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes loading-bar {
+  0% {
+    transform: translateX(350%);
+  }
+  100% {
+    transform: translateX(-350%);
+  }
 }

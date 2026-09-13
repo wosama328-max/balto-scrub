@@ -10,6 +10,7 @@ function mapCategory(row: CategoryRow): CategoryInfo {
     name: row.name,
     slug: row.slug,
     description: row.description,
+    imageUrl: row.image_url ?? null,
   };
 }
 

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, MessageSquare, Truck } from "lucide-react";
+import { ChevronLeft, Truck } from "lucide-react";
 import { ProductGallery } from "@/components/products/product-gallery";
 import { AddToCartPanel } from "@/components/products/add-to-cart-panel";
 import { ProductGrid } from "@/components/products/product-card";
+import { ProductReviews } from "@/components/products/product-reviews";
+import { WishlistButton } from "@/components/products/wishlist-button";
 import { Price } from "@/components/ui/price";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
 import { getProductBySlug, getRelatedProducts } from "@/lib/db/products";
+import { getApprovedReviews, getReviewSummary } from "@/lib/db/reviews";
 import { getSiteUrl } from "@/lib/env";
 import { SITE } from "@/lib/constants";
 
@@ -46,6 +48,10 @@ export default async function ProductPage({ params }: PageProps) {
   if (!product) notFound();
 
   const related = await getRelatedProducts(product.id, 4);
+  const [reviews, summary] = await Promise.all([
+    getApprovedReviews(product.id),
+    getReviewSummary(product.id),
+  ]);
   const siteUrl = getSiteUrl();
 
   const productJsonLd = {
@@ -56,6 +62,15 @@ export default async function ProductPage({ params }: PageProps) {
     image: product.images.map((img) => img.url),
     sku: product.id,
     brand: { "@type": "Brand", name: SITE.name },
+    ...(summary.count > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: summary.average,
+            reviewCount: summary.count,
+          },
+        }
+      : {}),
     offers: {
       "@type": "Offer",
       url: `${siteUrl}/products/${product.slug}`,
@@ -159,6 +174,16 @@ export default async function ProductPage({ params }: PageProps) {
           {/* Colors + sizes + quantity + add to cart */}
           <AddToCartPanel product={product} />
 
+          {/* Wishlist */}
+          <div className="mt-3">
+            <WishlistButton
+              productId={product.id}
+              slug={product.slug}
+              name={product.name}
+              image={product.imageUrl}
+            />
+          </div>
+
           {/* Attributes */}
           {attributes.length > 0 ? (
             <div className="mt-9 border-t border-line pt-6">
@@ -182,16 +207,13 @@ export default async function ProductPage({ params }: PageProps) {
             شحن لكل محافظات مصر خلال 2-5 أيام عمل — الدفع عند الاستلام
           </div>
 
-          {/* Reviews (honest empty state — no fabricated reviews) */}
-          <div className="mt-9 border-t border-line pt-6">
-            <h2 className="mb-4 text-sm font-bold text-ink">مراجعات العملاء</h2>
-            <EmptyState
-              icon={MessageSquare}
-              title="لا توجد مراجعات بعد"
-              description="لم يراجع أحد هذا المنتج حتى الآن."
-              className="py-10"
-            />
-          </div>
+          {/* Reviews — approved only; submitted ones await moderation */}
+          <ProductReviews
+            productId={product.id}
+            productSlug={product.slug}
+            reviews={reviews}
+            summary={summary}
+          />
         </div>
       </div>
 

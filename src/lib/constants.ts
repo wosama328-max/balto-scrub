@@ -101,4 +101,17 @@ export const USAGE_PRESETS = [
 export const MAX_QTY_PER_LINE = 10;
 export const MAX_CART_LINES = 20;
 
+/**
+ * Shipping model (KEEP IN SYNC with sql/07_features.sql):
+ * orders below the threshold pay a flat fee; above it, shipping is free.
+ */
+export const FREE_SHIPPING_THRESHOLD = 1000; // ج.م
+export const SHIPPING_FEE = 50; // ج.م
+
+/** Products at/below this total stock show the low-stock warning. */
+export const LOW_STOCK_THRESHOLD = 5;
+
+/** How often the admin dashboard re-checks for new orders (ms). */
+export const ADMIN_PENDING_POLL_MS = 60_000;
+
 export const STORAGE_BUCKET = "product-images";

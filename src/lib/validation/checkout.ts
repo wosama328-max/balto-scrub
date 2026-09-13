@@ -80,4 +80,9 @@ export const ORDER_ERROR_MESSAGES: Record<string, string> = {
   INVALID_SIZE: "أحد المقاسات المختارة غير متاح",
   OUT_OF_STOCK: "الكمية المطلوبة غير متوفرة حاليًا",
   ORDER_FAILED: "تعذر إنشاء الطلب — يرجى المحاولة مرة أخرى",
+  COUPON_INVALID: "كود الخصم غير صحيح",
+  COUPON_EXPIRED: "انتهت صلاحية كود الخصم",
+  COUPON_EXHAUSTED: "كود الخصم استُخدم بالكامل",
+  COUPON_MIN_SUBTOTAL: "قيمة السلة أقل من الحد المطلوب لهذا الكود",
+  COUPON_FAILED: "تعذر تطبيق كود الخصم — حاول مرة أخرى",
 };

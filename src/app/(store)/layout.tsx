@@ -4,6 +4,7 @@ import { Footer } from "@/components/layout/footer";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { MaintenanceView } from "@/components/layout/maintenance-view";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
+import { VisitTracker } from "@/components/analytics/visit-tracker";
 import { getStoreSettings } from "@/lib/db/settings";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -50,6 +51,7 @@ export default async function StoreLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <VisitTracker />
       {settings.announcement ? (
         <AnnouncementBar text={settings.announcement} />
       ) : null}

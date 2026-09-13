@@ -18,6 +18,8 @@ export const dynamic = "force-dynamic";
 type SectionProps = {
   heroImage: string | null;
   homeCategoriesCount: HomeCategoriesCount;
+  offersEnabled: boolean;
+  offersImage: string | null;
 };
 
 const WHY_CARDS = [
@@ -82,14 +84,16 @@ function HeroSection({ heroImage }: SectionProps) {
           </p>
         </div>
 
-        {/* Visual */}
-        <Suspense
-          fallback={
-            <div className="mx-auto aspect-[4/3] w-full max-w-md animate-pulse rounded-2xl bg-surface lg:max-w-none" />
-          }
-        >
-          <HeroVisual heroImage={heroImage} />
-        </Suspense>
+        {/* Visual — hidden on phones, shown from tablet up */}
+        <div className="hidden md:block">
+          <Suspense
+            fallback={
+              <div className="mx-auto aspect-[4/3] w-full max-w-md animate-pulse rounded-2xl bg-surface lg:max-w-none" />
+            }
+          >
+            <HeroVisual heroImage={heroImage} />
+          </Suspense>
+        </div>
       </div>
     </section>
   );
@@ -126,7 +130,15 @@ async function HeroVisual({ heroImage }: { heroImage: string | null }) {
   );
 }
 
-async function CategoriesGrid({ count }: { count: HomeCategoriesCount }) {
+async function CategoriesGrid({
+  count,
+  offersEnabled,
+  offersImage,
+}: {
+  count: HomeCategoriesCount;
+  offersEnabled: boolean;
+  offersImage: string | null;
+}) {
   let categories: CategoryInfo[] = [];
   let products: ProductSummary[] = [];
   try {
@@ -143,24 +155,43 @@ async function CategoriesGrid({ count }: { count: HomeCategoriesCount }) {
     categories = categories.slice(0, count);
   }
 
-  const cards = [
-    ...categories.map((c) => ({ ...c, isOffers: false })),
-    {
+  const cards: {
+    id: string;
+    name: string;
+    slug: string;
+    description: string;
+    isOffers: boolean;
+    imageUrl: string | null;
+  }[] = categories.map((c) => ({
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    description: c.description ?? "",
+    isOffers: false,
+    imageUrl: c.imageUrl,
+  }));
+
+  if (offersEnabled) {
+    cards.push({
       id: "offers",
       name: "العروض",
       slug: "__offers",
       description: "خصومات على منتجات مختارة",
       isOffers: true,
-    },
-  ];
+      imageUrl: offersImage,
+    });
+  }
 
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {cards.map((card) => {
-        const image = card.isOffers
+      {cards.map((card, index) => {
+        const productImage = card.isOffers
           ? products.find((p) => p.hasDiscount)?.imageUrl ?? null
           : products.find((p) => p.category?.slug === card.slug)?.imageUrl ??
             null;
+        // Admin-chosen image (category/offers card) wins over the
+        // automatic product image fallback.
+        const image = card.imageUrl ?? productImage;
         const href = card.isOffers
           ? "/products?discount=1"
           : `/products?category=${card.slug}`;
@@ -176,6 +207,7 @@ async function CategoriesGrid({ count }: { count: HomeCategoriesCount }) {
                   src={image}
                   alt={card.name}
                   fill
+                  priority={index < 2}
                   sizes="(max-width: 1024px) 50vw, 25vw"
                   className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                 />
@@ -202,7 +234,11 @@ async function CategoriesGrid({ count }: { count: HomeCategoriesCount }) {
   );
 }
 
-function CategoriesSection({ homeCategoriesCount }: SectionProps) {
+function CategoriesSection({
+  homeCategoriesCount,
+  offersEnabled,
+  offersImage,
+}: SectionProps) {
   return (
     <section className="container-page py-14 sm:py-16">
       <div id="categories" className="mb-8 flex items-end justify-between gap-4">
@@ -211,7 +247,11 @@ function CategoriesSection({ homeCategoriesCount }: SectionProps) {
           <h2 className="mt-1.5 text-2xl font-bold sm:text-3xl">التصنيفات</h2>
         </div>
       </div>
-      <CategoriesGrid count={homeCategoriesCount} />
+      <CategoriesGrid
+        count={homeCategoriesCount}
+        offersEnabled={offersEnabled}
+        offersImage={offersImage}
+      />
     </section>
   );
 }
@@ -405,6 +445,8 @@ export default async function HomePage() {
             key={section.id}
             heroImage={settings.heroImage}
             homeCategoriesCount={settings.homeCategoriesCount}
+            offersEnabled={settings.offersEnabled}
+            offersImage={settings.offersImage}
           />
         ) : null;
       })}

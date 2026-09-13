@@ -127,14 +127,30 @@ In the Supabase dashboard → **SQL Editor**, run in order:
 3. `sql/03_functions.sql` — `create_order` + `admin_dashboard_stats` RPCs
 4. `sql/04_seed.sql` — *(optional)* demo categories + medical products
 5. `sql/05_seed_real_images.sql` — *(optional)* real product photography (Unsplash URLs) for the demo products so you can see the store with real images
+6. `sql/06_visits_and_admin_password.sql` — `site_visits` (dashboard visitor stats) + `admin_passwords` (password-gated maintenance toggle) + their RPCs
+7. `sql/07_features.sql` — coupons, product reviews, shipping fee / free-shipping threshold, and the new `create_order` overload (shipping + coupon)
+
+**Maintenance password:** the maintenance switch on `/admin/settings` asks
+for a password. You set it yourself in the SQL editor:
+
+```sql
+insert into public.admin_passwords (purpose, password)
+values ('maintenance', 'YOUR-PASSWORD-HERE')
+on conflict (purpose) do update
+  set password = excluded.password, updated_at = now();
+```
+
+The table has no RLS policies — the app can only verify through the
+`verify_admin_password()` RPC (admin session required), never read the
+password directly.
 
 > **Already ran an earlier version of the schema?** All SQL files are
 > idempotent — simply re-run them in order from the top. Missing columns
 > (`products.category_id`, `material`, `gender`, `fit`, `usage_note`,
-> `products.sort_order`, `order_items.color`) and the `settings` table are
-> added automatically. If old winter-clothing demo products exist, delete
-> them from the admin dashboard or use the cleanup snippet at the top of
-> `sql/04_seed.sql`.
+> `products.sort_order`, `order_items.color`, `categories.image_url`) and
+> the `settings` table are added automatically. If old winter-clothing
+> demo products exist, delete them from the admin dashboard or use the
+> cleanup snippet at the top of `sql/04_seed.sql`.
 
 **About seed images:** `05_seed_real_images.sql` stores full `https://`
 URLs in `product_images.storage_path` — the app detects external URLs and

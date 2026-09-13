@@ -3,17 +3,21 @@ import {
   ArrowLeft,
   Banknote,
   CheckCircle2,
+  Hourglass,
   Package,
   ReceiptText,
   Timer,
   Truck,
+  Users,
 } from "lucide-react";
 import { getDashboardStats } from "@/lib/db/orders";
+import { getVisitStats } from "@/lib/db/analytics";
 import {
   formatNumber,
   formatPrice,
   formatDateTime,
   formatWeekday,
+  formatDuration,
 } from "@/lib/format";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { cn } from "@/lib/utils";
@@ -90,7 +94,10 @@ function SalesChart({ data }: { data: DashboardStats["salesLast7Days"] }) {
 }
 
 export default async function AdminDashboardPage() {
-  const stats = await getDashboardStats();
+  const [stats, visitStats] = await Promise.all([
+    getDashboardStats(),
+    getVisitStats(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -100,7 +107,7 @@ export default async function AdminDashboardPage() {
       </header>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           icon={ReceiptText}
           label="إجمالي الطلبات"
@@ -130,6 +137,18 @@ export default async function AdminDashboardPage() {
           icon={Banknote}
           label="إجمالي المبيعات"
           value={formatPrice(stats.totalSales)}
+        />
+        <StatCard
+          icon={Users}
+          label="عدد زوار الموقع"
+          value={visitStats ? formatNumber(visitStats.uniqueVisitors) : "—"}
+        />
+        <StatCard
+          icon={Hourglass}
+          label="متوسط مدة الزيارة"
+          value={
+            visitStats ? formatDuration(visitStats.avgDurationSeconds) : "—"
+          }
         />
       </div>
 

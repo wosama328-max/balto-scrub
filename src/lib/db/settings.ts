@@ -94,6 +94,8 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
     homeSections,
     heroImage: nullableStr("hero_image"),
     homeCategoriesCount,
+    offersEnabled: bool("offers_enabled", DEFAULT_SETTINGS.offersEnabled),
+    offersImage: nullableStr("offers_image"),
   };
 }
 

@@ -2,30 +2,75 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, ShoppingBag, X } from "lucide-react";
+import { Heart, Menu, Search, ShoppingBag, X } from "lucide-react";
 import { useCart } from "@/lib/cart/store";
+import { useWishlist } from "@/lib/wishlist/store";
 import { cn } from "@/lib/utils";
 import { SITE } from "@/lib/constants";
+
+/** Free-text product search — GET form to /products?q=… */
+export function HeaderSearch({ className }: { className?: string }) {
+  return (
+    <form
+      action="/products"
+      method="get"
+      role="search"
+      className={cn("relative", className)}
+    >
+      <input
+        type="search"
+        name="q"
+        placeholder="ابحث عن منتج..."
+        maxLength={60}
+        suppressHydrationWarning
+        className="h-10 w-full rounded-lg border border-line bg-surface/60 pe-10 ps-4 text-sm outline-none transition-colors placeholder:text-muted focus:border-brand-line focus:bg-white"
+        aria-label="البحث في المنتجات"
+      />
+      <button
+        type="submit"
+        className="absolute end-1 top-1 grid size-8 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:text-brand-ink"
+        aria-label="ابحث"
+      >
+        <Search className="size-4.5" aria-hidden />
+      </button>
+    </form>
+  );
+}
 
 const NAV_LINKS = [
   { href: "/", label: "الرئيسية" },
   { href: "/products", label: "المنتجات" },
   { href: "/products?category=balto", label: "البالطو" },
   { href: "/products?category=scrubs", label: "الاسكراب" },
+  { href: "/track", label: "تتبع طلبك" },
   { href: "/#contact", label: "تواصل معنا" },
 ];
 
 export function Header() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { count } = useCart();
+  const { count: wishlistCount } = useWishlist();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Current location INCLUDING query params, so /products,
+  // /products?category=balto and /products?category=scrubs each
+  // highlight only their own nav link.
+  const query = searchParams.toString();
+  const currentPath = query ? `${pathname}?${query}` : pathname;
+
+  function isLinkActive(href: string) {
+    if (href === "/") return pathname === "/";
+    if (href === "/#contact") return false;
+    return href === currentPath;
+  }
 
   // Close the mobile drawer on navigation.
   useEffect(() => {
     setMenuOpen(false);
-  }, [pathname]);
+  }, [pathname, searchParams]);
 
   // Lock body scroll while the drawer is open.
   useEffect(() => {
@@ -61,12 +106,7 @@ export function Header() {
           aria-label="التنقل الرئيسي"
         >
           {NAV_LINKS.map((link) => {
-            const path = link.href.split("?")[0] ?? link.href;
-            const active =
-              link.href === "/"
-                ? pathname === "/"
-                : pathname === path &&
-                  (link.href.includes("?") ? true : !pathname.startsWith(path + "/"));
+            const active = isLinkActive(link.href);
             return (
               <Link
                 key={link.href}
@@ -85,8 +125,30 @@ export function Header() {
           })}
         </nav>
 
+        {/* Search (desktop) */}
+        <HeaderSearch className="hidden w-56 lg:block" />
+
         {/* Actions (cart on the left in RTL) */}
         <div className="flex items-center gap-1.5">
+          <Link
+            href="/wishlist"
+            className="relative grid size-10 place-items-center rounded-lg text-ink/70 transition-colors hover:bg-surface hover:text-ink"
+            aria-label={`المفضلة (${wishlistCount} منتج)`}
+          >
+            <Heart
+              className={cn("size-5", wishlistCount > 0 && "fill-current text-danger")}
+              aria-hidden
+            />
+            {wishlistCount > 0 ? (
+              <span
+                className="absolute -top-0.5 -end-0.5 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold leading-5 text-white"
+                aria-hidden
+              >
+                {wishlistCount > 99 ? "99+" : wishlistCount}
+              </span>
+            ) : null}
+          </Link>
+
           <Link
             href="/cart"
             className="relative grid size-10 place-items-center rounded-lg text-ink/70 transition-colors hover:bg-surface hover:text-ink"
@@ -126,6 +188,13 @@ export function Header() {
         </div>
       </div>
 
+      {/* Search (mobile — only on the products page) */}
+      {pathname.startsWith("/products") ? (
+        <div className="container-page pb-2.5 lg:hidden">
+          <HeaderSearch />
+        </div>
+      ) : null}
+
       {/* Mobile drawer */}
       {menuOpen ? (
         <div className="fixed inset-0 z-50 md:hidden">
@@ -156,15 +225,24 @@ export function Header() {
               </button>
             </div>
 
-            {NAV_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-lg px-4 py-3 text-base font-medium text-ink/80 transition-colors hover:bg-surface hover:text-ink"
-              >
-                {link.label}
-              </Link>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const active = isLinkActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={cn(
+                    "rounded-lg px-4 py-3 text-base font-medium transition-colors",
+                    active
+                      ? "bg-brand-soft text-brand-ink"
+                      : "text-ink/80 hover:bg-surface hover:text-ink"
+                  )}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
 
             <Link
               href="/cart"

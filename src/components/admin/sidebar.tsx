@@ -10,20 +10,25 @@ import {
   LayoutList,
   LogOut,
   Menu,
+  MessageSquare,
   Package,
   ReceiptText,
   Settings,
+  Tag,
   X,
 } from "lucide-react";
 import { adminLogoutAction } from "@/actions/admin/auth";
+import { NewOrdersBadge } from "@/components/admin/new-orders-badge";
 import { cn } from "@/lib/utils";
 import { SITE } from "@/lib/constants";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "لوحة التحكم", icon: LayoutDashboard, exact: true },
-  { href: "/admin/orders", label: "الطلبات", icon: ReceiptText, exact: false },
+  { href: "/admin/orders", label: "الطلبات", icon: ReceiptText, exact: false, badge: true },
   { href: "/admin/products", label: "المنتجات", icon: Package, exact: false },
   { href: "/admin/categories", label: "التصنيفات", icon: LayoutList, exact: false },
+  { href: "/admin/coupons", label: "أكواد الخصم", icon: Tag, exact: false },
+  { href: "/admin/reviews", label: "التقييمات", icon: MessageSquare, exact: false },
   { href: "/admin/settings", label: "الإعدادات", icon: Settings, exact: false },
 ];
 
@@ -82,7 +87,8 @@ export function AdminSidebar({ userEmail }: { userEmail: string }) {
               aria-current={active ? "page" : undefined}
             >
               <item.icon className="size-4.5 shrink-0" aria-hidden />
-              {item.label}
+              <span className="flex-1">{item.label}</span>
+              {"badge" in item && item.badge ? <NewOrdersBadge /> : null}
             </Link>
           );
         })}

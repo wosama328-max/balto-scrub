@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from "vitest";
+import { createFakeSupabase } from "./helpers/fake-supabase";
+
+const state = vi.hoisted(() => ({ fake: null as unknown }));
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: async () => state.fake,
+}));
+
+import { getStoreSettings } from "@/lib/db/settings";
+
+async function read(rows: unknown[] | { data: null; error: { message: string } }) {
+  state.fake = createFakeSupabase({
+    tables: {
+      settings:
+        Array.isArray(rows) || rows === null
+          ? { data: rows as unknown[], error: null }
+          : rows,
+    },
+  });
+  return getStoreSettings();
+}
+
+describe("getStoreSettings", () => {
+  it("returns defaults when the table is empty", async () => {
+    const settings = await read([]);
+    expect(settings.maintenanceMode).toBe(false);
+    expect(settings.maintenanceMessage).toContain("تحديث المتجر");
+    expect(settings.homeSections.map((s) => s.id)).toContain("hero");
+    expect(settings.offersEnabled).toBe(true);
+    expect(settings.offersImage).toBeNull();
+    expect(settings.heroImage).toBeNull();
+    expect(settings.homeCategoriesCount).toBe("all");
+  });
+
+  it("fails open with defaults when the table is unreachable", async () => {
+    const settings = await read({ data: null, error: { message: "db down" } });
+    expect(settings.maintenanceMode).toBe(false);
+    expect(settings.shippingNote).toContain("شحن");
+  });
+
+  it("reads stored values and treats empty strings as unset", async () => {
+    const settings = await read([
+      { key: "maintenance_mode", value: true },
+      { key: "maintenance_message", value: "رجعة قريب" },
+      { key: "store_phone", value: "01012345678" },
+      { key: "whatsapp", value: "" }, // empty string = unset
+      { key: "hero_image", value: "https://x.supabase.co/storage/v1/object/public/product-images/settings/hero/a.jpg" },
+      { key: "home_categories_count", value: 8 },
+      { key: "offers_enabled", value: false },
+      { key: "offers_image", value: "https://x.supabase.co/storage/v1/object/public/product-images/settings/offers/b.jpg" },
+    ]);
+    expect(settings.maintenanceMode).toBe(true);
+    expect(settings.maintenanceMessage).toBe("رجعة قريب");
+    expect(settings.storePhone).toBe("01012345678");
+    expect(settings.whatsapp).toBeNull();
+    expect(settings.heroImage).toContain("settings/hero/a.jpg");
+    expect(settings.homeCategoriesCount).toBe(8);
+    expect(settings.offersEnabled).toBe(false);
+    expect(settings.offersImage).toContain("settings/offers/b.jpg");
+  });
+
+  it("ignores non-boolean and invalid values for typed fields", async () => {
+    const settings = await read([
+      { key: "maintenance_mode", value: "yes" }, // not a boolean -> default
+      { key: "home_categories_count", value: "all" }, // valid
+      { key: "home_categories_count_x", value: -5 },
+    ]);
+    expect(settings.maintenanceMode).toBe(false);
+    expect(settings.homeCategoriesCount).toBe("all");
+  });
+
+  it("caps home_categories_count to valid positive integers", async () => {
+    const settings = await read([
+      { key: "home_categories_count", value: 3.5 },
+    ]);
+    expect(settings.homeCategoriesCount).toBe("all");
+  });
+
+  it("keeps the stored section order and appends new section ids", async () => {
+    const settings = await read([
+      {
+        key: "home_sections",
+        value: [
+          { id: "best_sellers", enabled: true },
+          { id: "hero", enabled: false },
+        ],
+      },
+    ]);
+    expect(settings.homeSections.map((s) => s.id)).toEqual([
+      "best_sellers",
+      "hero",
+      "categories",
+      "new_arrivals",
+      "why_us",
+      "cta",
+    ]);
+    expect(settings.homeSections.find((s) => s.id === "hero")?.enabled).toBe(false);
+    // appended sections default to enabled
+    expect(settings.homeSections.find((s) => s.id === "cta")?.enabled).toBe(true);
+  });
+
+  it("discards corrupt home section rows", async () => {
+    const settings = await read([
+      {
+        key: "home_sections",
+        value: [
+          { id: "not-a-section", enabled: true },
+          { id: "hero", enabled: "yes" },
+          "junk",
+        ],
+      },
+    ]);
+    expect(settings.homeSections).toHaveLength(6);
+    expect(settings.homeSections.every((s) => s.enabled === true)).toBe(true);
+  });
+});

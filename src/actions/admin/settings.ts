@@ -14,6 +14,46 @@ const EXT_BY_TYPE: Record<string, string> = {
   "image/avif": "avif",
 };
 
+type SettingsSupabase = Awaited<
+  ReturnType<typeof createSupabaseServerClient>
+>;
+
+/**
+ * Validates + uploads a settings image to Storage and returns its
+ * public URL. Throws Error with an Arabic message on failure.
+ */
+async function uploadSettingsImage(
+  supabase: SettingsSupabase,
+  file: File,
+  folder: string
+): Promise<{ url: string; path: string }> {
+  if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    throw new Error("صيغة الصورة غير مدعومة (JPG / PNG / WebP / AVIF)");
+  }
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    throw new Error("حجم الصورة يتجاوز 4MB");
+  }
+
+  const ext = EXT_BY_TYPE[file.type] ?? "jpg";
+  const path = `settings/${folder}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(path, await file.arrayBuffer(), {
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) {
+    console.error("[settings] image upload failed:", error.message);
+    throw new Error(`تعذر رفع الصورة: ${error.message ?? "خطأ غير معروف"}`);
+  }
+
+  const { data: publicUrl } = supabase.storage
+    .from(STORAGE_BUCKET)
+    .getPublicUrl(path);
+  return { url: publicUrl.publicUrl, path };
+}
+
 /** Extracts the storage path from a public bucket URL (null = external). */
 function storagePathFromUrl(url: string): string | null {
   const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
@@ -56,46 +96,45 @@ export async function saveSettingsAction(
   const heroFile = formData.get("heroImageFile");
   const heroCurrent = String(formData.get("heroImageCurrent") ?? "").trim();
   let heroImage: string | null = heroCurrent.length > 0 ? heroCurrent : null;
-  let uploadedPath: string | null = null;
+  const uploadedPaths: string[] = [];
 
   if (heroFile instanceof File && heroFile.size > 0) {
-    if (
-      !(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(heroFile.type)
-    ) {
+    try {
+      const { url, path } = await uploadSettingsImage(supabase, heroFile, "hero");
+      heroImage = url;
+      uploadedPaths.push(path);
+    } catch (err) {
       return {
         status: "error",
-        message: "صيغة صورة القسم الرئيسي غير مدعومة (JPG / PNG / WebP / AVIF)",
+        message: err instanceof Error ? err.message : "تعذر رفع الصورة",
       };
     }
-    if (heroFile.size > MAX_IMAGE_SIZE_BYTES) {
+  }
+
+  // ---- offers card image (same rules) ----
+  const offersFile = formData.get("offersImageFile");
+  const offersCurrent = String(formData.get("offersImageCurrent") ?? "").trim();
+  let offersImage: string | null =
+    offersCurrent.length > 0 ? offersCurrent : null;
+
+  if (offersFile instanceof File && offersFile.size > 0) {
+    try {
+      const { url, path } = await uploadSettingsImage(
+        supabase,
+        offersFile,
+        "offers"
+      );
+      offersImage = url;
+      uploadedPaths.push(path);
+    } catch (err) {
+      if (uploadedPaths.length > 0) {
+        await supabase.storage.from(STORAGE_BUCKET).remove(uploadedPaths);
+      }
       return {
         status: "error",
-        message: "حجم صورة القسم الرئيسي يتجاوز 4MB",
+        message: err instanceof Error ? err.message : "تعذر رفع الصورة",
       };
     }
-
-    const ext = EXT_BY_TYPE[heroFile.type] ?? "jpg";
-    uploadedPath = `settings/hero/${Date.now()}-${crypto.randomUUID()}.${ext}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(uploadedPath, await heroFile.arrayBuffer(), {
-        contentType: heroFile.type,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      console.error("[settings] hero image upload failed:", uploadError.message);
-      return {
-        status: "error",
-        message: `تعذر رفع صورة القسم الرئيسي: ${uploadError.message ?? "خطأ غير معروف"}`,
-      };
-    }
-
-    const { data: publicUrl } = supabase.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(uploadedPath);
-    heroImage = publicUrl.publicUrl;
   }
 
   const parsed = settingsSchema.safeParse({
@@ -111,12 +150,14 @@ export async function saveSettingsAction(
     heroImage,
     homeCategoriesCount: String(formData.get("homeCategoriesCount") ?? "all"),
     homeSections: homeSectionsParsed,
+    offersEnabled: formData.get("offersEnabled") === "true",
+    offersImage,
   });
 
   if (!parsed.success) {
-    // Don't leave a just-uploaded file behind when validation fails.
-    if (uploadedPath) {
-      await supabase.storage.from(STORAGE_BUCKET).remove([uploadedPath]);
+    // Don't leave just-uploaded files behind when validation fails.
+    if (uploadedPaths.length > 0) {
+      await supabase.storage.from(STORAGE_BUCKET).remove(uploadedPaths);
     }
     const flat = parsed.error.flatten();
     const fieldErrors: Record<string, string> = {};
@@ -150,6 +191,8 @@ export async function saveSettingsAction(
     { key: "hero_image", value: data.heroImage ?? "" },
     { key: "home_categories_count", value: data.homeCategoriesCount },
     { key: "home_sections", value: data.homeSections },
+    { key: "offers_enabled", value: data.offersEnabled },
+    { key: "offers_image", value: data.offersImage ?? "" },
   ].map((row) => ({ ...row, updated_at: now }));
 
   const { error } = await supabase
@@ -192,13 +235,22 @@ export async function saveSettingsAction(
     };
   }
 
-  // Best-effort cleanup: remove the previous hero image from Storage
-  // when it was replaced or cleared (external URLs have no object).
+  // Best-effort cleanup: remove the previous hero/offers images from
+  // Storage when they were replaced or cleared (external URLs have no
+  // object).
+  const replacedPaths: string[] = [];
   if (heroCurrent && heroCurrent !== data.heroImage) {
     const oldPath = storagePathFromUrl(heroCurrent);
-    if (oldPath && oldPath !== uploadedPath) {
-      await supabase.storage.from(STORAGE_BUCKET).remove([oldPath]);
+    if (oldPath && !uploadedPaths.includes(oldPath)) replacedPaths.push(oldPath);
+  }
+  if (offersCurrent && offersCurrent !== data.offersImage) {
+    const oldPath = storagePathFromUrl(offersCurrent);
+    if (oldPath && !uploadedPaths.includes(oldPath) && !replacedPaths.includes(oldPath)) {
+      replacedPaths.push(oldPath);
     }
+  }
+  if (replacedPaths.length > 0) {
+    await supabase.storage.from(STORAGE_BUCKET).remove(replacedPaths);
   }
 
   // The storefront is force-dynamic, but revalidate anyway so any
@@ -206,5 +258,5 @@ export async function saveSettingsAction(
   revalidatePath("/", "layout");
   revalidatePath("/admin/settings");
 
-  return { status: "success", heroImage: data.heroImage };
+  return { status: "success", heroImage: data.heroImage, offersImage: data.offersImage };
 }

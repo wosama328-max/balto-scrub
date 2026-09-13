@@ -2,11 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { STORAGE_BUCKET } from "@/lib/constants";
+import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_SIZE_BYTES } from "@/lib/validation/product";
 import { categoryFormSchema } from "@/lib/validation/category";
 import type { ActionResult, CategoryFormState } from "@/lib/checkout-types";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const EXT_BY_TYPE: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+
+/** Extracts the storage path from a public bucket URL (null = external). */
+function storagePathFromUrl(url: string): string | null {
+  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+  const index = url.indexOf(marker);
+  if (index === -1) return null;
+  return url.slice(index + marker.length) || null;
+}
 
 async function requireAdmin() {
   const supabase = await createSupabaseServerClient();
@@ -74,10 +91,55 @@ export async function saveCategoryAction(
     };
   }
 
+  // ---- category card image: new upload wins; otherwise keep/remove current ----
+  const imageFile = formData.get("imageFile");
+  const imageCurrent = String(formData.get("imageCurrent") ?? "").trim();
+  let imageUrl: string | null = imageCurrent.length > 0 ? imageCurrent : null;
+  let uploadedPath: string | null = null;
+
+  if (imageFile instanceof File && imageFile.size > 0) {
+    if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(imageFile.type)) {
+      return {
+        status: "error",
+        message: "صيغة صورة التصنيف غير مدعومة (JPG / PNG / WebP / AVIF)",
+      };
+    }
+    if (imageFile.size > MAX_IMAGE_SIZE_BYTES) {
+      return {
+        status: "error",
+        message: "حجم صورة التصنيف يتجاوز 4MB",
+      };
+    }
+
+    const ext = EXT_BY_TYPE[imageFile.type] ?? "jpg";
+    uploadedPath = `categories/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(uploadedPath, await imageFile.arrayBuffer(), {
+        contentType: imageFile.type,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("[categories] image upload failed:", uploadError.message);
+      return {
+        status: "error",
+        message: `تعذر رفع صورة التصنيف: ${uploadError.message ?? "خطأ غير معروف"}`,
+      };
+    }
+
+    const { data: publicUrl } = supabase.storage
+      .from(STORAGE_BUCKET)
+      .getPublicUrl(uploadedPath);
+    imageUrl = publicUrl.publicUrl;
+  }
+
   const payload = {
     name: data.name,
     slug: data.slug,
     description: data.description?.trim() ? data.description.trim() : null,
+    image_url: imageUrl,
   };
 
   let error;
@@ -102,10 +164,23 @@ export async function saveCategoryAction(
   }
 
   if (error) {
+    // Don't leave a just-uploaded file behind when the save fails.
+    if (uploadedPath) {
+      await supabase.storage.from(STORAGE_BUCKET).remove([uploadedPath]);
+    }
     return {
       status: "error",
       message: "تعذر حفظ التصنيف — تحقق من الاتصال وحاول مرة أخرى",
     };
+  }
+
+  // Best-effort cleanup: remove the previous image from Storage when
+  // it was replaced or cleared (external URLs have no object).
+  if (imageCurrent && imageCurrent !== imageUrl) {
+    const oldPath = storagePathFromUrl(imageCurrent);
+    if (oldPath && oldPath !== uploadedPath) {
+      await supabase.storage.from(STORAGE_BUCKET).remove([oldPath]);
+    }
   }
 
   revalidateCatalog();

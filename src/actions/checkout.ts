@@ -10,15 +10,20 @@ import {
   ORDER_ERROR_MESSAGES,
 } from "@/lib/validation/checkout";
 import { MAX_CART_LINES } from "@/lib/constants";
+import {
+  FREE_SHIPPING_THRESHOLD,
+  SHIPPING_FEE,
+} from "@/lib/constants";
 import { sendOrderNotificationEmail } from "@/lib/email/send";
 import { getStoreSettings } from "@/lib/db/settings";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatNumber, formatPrice } from "@/lib/format";
 import type {
   CartLineInput,
   CreateOrderInput,
 } from "@/lib/validation/checkout";
 import type {
   CartQuote,
+  CouponValidationResult,
   CreateOrderResult,
   QuoteLine,
   QuoteUnavailableReason,
@@ -64,7 +69,13 @@ export async function getCartQuoteAction(
     .safeParse(lines);
 
   if (!parsed.success) {
-    return { lines: [], subtotal: 0, allAvailable: false };
+    return {
+      lines: [],
+      subtotal: 0,
+      shippingFee: 0,
+      total: 0,
+      allAvailable: false,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -173,8 +184,80 @@ export async function getCartQuoteAction(
     (sum, l) => sum + (l.lineSubtotal ?? 0),
     0
   );
+  // Must mirror the create_order RPC (sql/07_features.sql).
+  const shippingFee = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
 
-  return { lines: quoteLines, subtotal, allAvailable };
+  return {
+    lines: quoteLines,
+    subtotal,
+    shippingFee,
+    total: subtotal + shippingFee,
+    allAvailable,
+  };
+}
+
+/* ============================================================
+   Coupon validation — thin wrapper over the apply_coupon RPC
+   (authoritative rules live in the database; see sql/07).
+   ============================================================ */
+
+export async function validateCouponAction(
+  code: string,
+  subtotal: number
+): Promise<CouponValidationResult> {
+  const headerList = await headers();
+  const ip =
+    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const limited = rateLimit(`coupon:${ip}`, 10, 60_000);
+  if (!limited.ok) {
+    return { ok: false, error: "عدد كبير من المحاولات — انتظر قليلًا ثم حاول مجددًا" };
+  }
+
+  const trimmed = String(code ?? "").trim().toUpperCase();
+  if (trimmed.length < 3 || trimmed.length > 40 || !Number.isFinite(subtotal) || subtotal <= 0) {
+    return { ok: false, error: "أدخل كود خصم صحيحًا" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("apply_coupon", {
+    p_code: trimmed,
+    p_subtotal: subtotal,
+  });
+
+  if (error || !data) {
+    const raw = error?.message ?? "";
+    const [errorCode, detail] = raw.split(":");
+    if (errorCode === "COUPON_MIN_SUBTOTAL") {
+      const min = Number(detail);
+      return {
+        ok: false,
+        error: Number.isFinite(min)
+          ? `هذا الكود يحتاج سلة بقيمة ${formatPrice(min)} على الأقل`
+          : "قيمة السلة أقل من الحد المطلوب لهذا الكود",
+      };
+    }
+    const map: Record<string, string> = {
+      COUPON_INVALID: "كود الخصم غير صحيح",
+      COUPON_EXPIRED: "انتهت صلاحية كود الخصم",
+      COUPON_EXHAUSTED: "كود الخصم استُخدم بالكامل",
+    };
+    return { ok: false, error: map[errorCode] ?? "تعذر تطبيق كود الخصم — حاول مرة أخرى" };
+  }
+
+  const raw = data as { code: string; type: string; value: number; discount: number };
+  const label =
+    raw.type === "percent"
+      ? `خصم ${formatNumber(raw.value)}%`
+      : `خصم ${formatPrice(raw.discount)}`;
+
+  return {
+    ok: true,
+    coupon: {
+      code: raw.code,
+      discount: Number(raw.discount),
+      label,
+    },
+  };
 }
 
 /* ============================================================
@@ -210,7 +293,7 @@ function firstFieldErrors(error: z.ZodError): Record<string, string> {
 }
 
 export async function createOrderAction(
-  input: CreateOrderInput & { website?: string }
+  input: CreateOrderInput & { website?: string; couponCode?: string | null }
 ): Promise<CreateOrderResult> {
   // Honeypot — humans never fill this hidden field.
   if (typeof input === "object" && input !== null && input.website) {
@@ -266,6 +349,10 @@ export async function createOrderAction(
       color: normalizeColor(i.color),
       quantity: i.quantity,
     })),
+    p_coupon_code:
+      typeof input === "object" && input !== null
+        ? String(input.couponCode ?? "").trim().toUpperCase() || null
+        : null,
   });
 
   if (error || !data) {
@@ -281,6 +368,14 @@ export async function createOrderAction(
           name && size
             ? `الكمية المطلوبة من «${name.trim()}» بمقاس ${size.trim()} غير متوفرة حاليًا — يرجى تعديل السلة`
             : ORDER_ERROR_MESSAGES.OUT_OF_STOCK!,
+      };
+    }
+
+    if (trimmedCode === "COUPON_MIN_SUBTOTAL") {
+      return {
+        ok: false,
+        error:
+          "الكود يحتاج سلة بقيمة أكبر — أزل الكوبون أو أضف منتجات ثم أعد المحاولة",
       };
     }
 

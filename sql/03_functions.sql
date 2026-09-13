@@ -315,3 +315,80 @@ $$;
 
 revoke all on function public.admin_dashboard_stats() from public;
 grant execute on function public.admin_dashboard_stats() to authenticated;
+
+-- ============================================================
+-- track_order(): public order tracking page (/track).
+--
+-- SECURITY DEFINER so anonymous visitors can look up their order
+-- WITHOUT any direct RLS access to public.orders.
+--
+-- Safety notes:
+--   * Requires BOTH the order number and the phone used in the
+--     order — order numbers are sequential (BS-100001, ...), so a
+--     number-only lookup would let anyone enumerate all orders.
+--   * Returns ONLY non-personal fields: status, dates, items and
+--     totals. Never the name, address, governorate or phone.
+--   * Wrong number and wrong phone return the same null answer
+--     (no oracle to distinguish them).
+-- ============================================================
+
+create or replace function public.track_order(
+  p_order_number text,
+  p_phone        text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_order public.orders%rowtype;
+begin
+  -- Strict format validation first (bad input never reaches a query).
+  if p_order_number is null
+     or p_order_number !~ '^BS-[0-9]{6}$' then
+    raise exception 'INVALID_ORDER_NUMBER';
+  end if;
+
+  if p_phone is null or p_phone !~ '^01[0125][0-9]{8}$' then
+    raise exception 'INVALID_PHONE';
+  end if;
+
+  select o.* into v_order
+  from public.orders o
+  where o.order_number = upper(btrim(p_order_number))
+    and o.phone = btrim(p_phone);
+
+  if not found then
+    return null;
+  end if;
+
+  return jsonb_build_object(
+    'order_number', v_order.order_number,
+    'status', v_order.status,
+    'created_at', v_order.created_at,
+    'subtotal', v_order.subtotal,
+    'total', v_order.total,
+    'items', (
+      select coalesce(
+        jsonb_agg(
+          jsonb_build_object(
+            'name', i.product_name,
+            'size', i.size,
+            'color', i.color,
+            'quantity', i.quantity,
+            'unit_price', i.unit_price,
+            'subtotal', i.subtotal
+          ) order by i.created_at
+        ),
+        '[]'::jsonb
+      )
+      from public.order_items i
+      where i.order_id = v_order.id
+    )
+  );
+end;
+$$;
+
+revoke all on function public.track_order(text, text) from public;
+grant execute on function public.track_order(text, text) to anon, authenticated;

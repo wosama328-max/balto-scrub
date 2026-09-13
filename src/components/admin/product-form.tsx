@@ -21,6 +21,7 @@ import {
   MAX_IMAGE_SIZE_BYTES,
   MAX_PRODUCT_IMAGES,
 } from "@/lib/validation/product";
+import { compressImageFile } from "@/lib/image-resize";
 import type { ProductFormState } from "@/lib/checkout-types";
 import type { CategoryInfo, ProductDetails } from "@/lib/db/types";
 
@@ -133,15 +134,23 @@ export function ProductForm({
     if (fileInputRef.current) fileInputRef.current.files = dt.files;
   }
 
-  function handleFilesSelected(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFilesSelected(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
     const incoming = Array.from(event.target.files ?? []);
     const valid = incoming.filter(
       (f) =>
         (ACCEPTED_IMAGE_TYPES as readonly string[]).includes(f.type) &&
         f.size <= MAX_IMAGE_SIZE_BYTES
     );
+    // Compress in the browser (downscale + WebP) before upload —
+    // keeps the store light, especially on mobile.
+    const compressed = await Promise.all(valid.map(compressImageFile));
     const currentFiles = newFiles.map((f) => f.file);
-    const merged = [...currentFiles, ...valid].slice(0, MAX_PRODUCT_IMAGES);
+    const merged = [...currentFiles, ...compressed].slice(
+      0,
+      MAX_PRODUCT_IMAGES
+    );
     setNewFiles(
       merged.map((file) => ({
         file,

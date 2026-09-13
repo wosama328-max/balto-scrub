@@ -119,6 +119,7 @@ function mapCategory(
     name: single.name,
     slug: single.slug,
     description: single.description,
+    imageUrl: single.image_url ?? null,
   };
 }
 
@@ -165,7 +166,14 @@ export function mapProduct(raw: RawProduct): ProductDetails {
 export type ProductFilters = {
   categorySlug?: string | null;
   discountOnly?: boolean;
+  /** Free-text search over product names. */
+  q?: string | null;
 };
+
+/** Strips characters that would break a PostgREST `ilike` filter. */
+function sanitizeSearch(q: string): string {
+  return q.replace(/[,()%\\]/g, "").trim();
+}
 
 /** Active products, newest first. Optional category / offers filters. */
 export async function getActiveProducts(
@@ -184,6 +192,10 @@ export async function getActiveProducts(
   if (filters.discountOnly) {
     query = query.not("old_price", "is", null).gt("old_price", 0);
   }
+  const q = filters.q ? sanitizeSearch(filters.q) : "";
+  if (q.length > 0) {
+    query = query.ilike("name", `%${q}%`);
+  }
 
   // Manual display order (managed from the admin), newest first as
   // a tie-breaker.
@@ -193,6 +205,33 @@ export async function getActiveProducts(
 
   if (error) throw new Error(`Failed to load products: ${error.message}`);
   return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+}
+
+/** Product summaries for an explicit id list (wishlist page). */
+export async function getProductsByIds(
+  ids: string[]
+): Promise<ProductSummary[]> {
+  const valid = ids.filter((id) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  );
+  if (valid.length === 0) return [];
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("is_active", true)
+    .in("id", valid);
+
+  if (error) throw new Error(`Failed to load products: ${error.message}`);
+
+  // Keep the caller's order (wishlist insertion order).
+  const byId = new Map(
+    (data ?? []).map((raw) => [toRawProduct(raw).id, mapProduct(toRawProduct(raw))])
+  );
+  return valid
+    .map((id) => byId.get(id))
+    .filter((p): p is NonNullable<ReturnType<typeof mapProduct>> => p !== undefined);
 }
 
 /** Featured products = "الأكثر مبيعًا" on the home page. Falls back to latest. */

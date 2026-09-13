@@ -1,16 +1,21 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Package, Pencil, Plus, Star } from "lucide-react";
+import { Package, Pencil, Plus, Star, TriangleAlert } from "lucide-react";
 import { getAllProductsAdmin } from "@/lib/db/products";
 import { ProductRowActions } from "@/components/admin/product-row-actions";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatNumber, formatPrice } from "@/lib/format";
+import { LOW_STOCK_THRESHOLD } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage() {
   const products = await getAllProductsAdmin();
+  const lowStockProducts = products.filter(
+    (p) => p.totalStock > 0 && p.totalStock <= LOW_STOCK_THRESHOLD
+  );
+  const outOfStockCount = products.filter((p) => p.totalStock === 0).length;
 
   return (
     <div className="space-y-6">
@@ -29,6 +34,22 @@ export default async function AdminProductsPage() {
           إضافة منتج
         </Link>
       </header>
+
+      {(lowStockProducts.length > 0 || outOfStockCount > 0) ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-warning">
+          <TriangleAlert className="size-4.5 shrink-0" aria-hidden />
+          <p className="font-medium leading-6">
+            {lowStockProducts.length > 0
+              ? `${formatNumber(lowStockProducts.length)} منتجًا مخزونه منخفض (${LOW_STOCK_THRESHOLD} قطع أو أقل)`
+              : ""}
+            {lowStockProducts.length > 0 && outOfStockCount > 0 ? " — " : ""}
+            {outOfStockCount > 0
+              ? `${formatNumber(outOfStockCount)} منتجًا نفد مخزونه تمامًا`
+              : ""}
+            — راجع أرقام المخزون من صفحة تعديل كل منتج.
+          </p>
+        </div>
+      ) : null}
 
       {products.length === 0 ? (
         <EmptyState
@@ -63,7 +84,8 @@ export default async function AdminProductsPage() {
               <tbody className="divide-y divide-line/70">
                 {products.map((product, index) => {
                   const lowStock =
-                    product.totalStock > 0 && product.totalStock <= 5;
+                    product.totalStock > 0 &&
+                    product.totalStock <= LOW_STOCK_THRESHOLD;
                   return (
                     <tr
                       key={product.id}
@@ -129,6 +151,16 @@ export default async function AdminProductsPage() {
                         >
                           {formatNumber(product.totalStock)} قطعة
                         </span>
+                        {lowStock ? (
+                          <Badge variant="warning" className="ms-2">
+                            مخزون منخفض
+                          </Badge>
+                        ) : null}
+                        {product.totalStock === 0 ? (
+                          <Badge variant="danger" className="ms-2">
+                            نفد
+                          </Badge>
+                        ) : null}
                       </td>
                       <td className="table-td">
                         {product.isActive ? (

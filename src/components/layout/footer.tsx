@@ -10,6 +10,7 @@ const QUICK_LINKS = [
   { href: "/products?category=balto", label: "البالطو الطبي" },
   { href: "/products?category=scrubs", label: "الاسكراب الطبي" },
   { href: "/products?discount=1", label: "العروض" },
+  { href: "/track", label: "تتبع طلبك" },
 ];
 
 export function Footer({ settings }: { settings: StoreSettings }) {

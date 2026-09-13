@@ -2,12 +2,63 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, ShoppingBag, Trash2, Truck } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { QuantitySelector } from "@/components/ui/quantity-selector";
 import { useToast } from "@/components/ui/toast";
 import { cartStore, useCart } from "@/lib/cart/store";
 import { formatNumber, formatPrice } from "@/lib/format";
+import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from "@/lib/constants";
+import { cn } from "@/lib/utils";
+
+/**
+ * شريط «فاضل كام للشحن المجاني» — القيم لازم تطابق create_order RPC
+ * في sql/07_features.sql.
+ */
+function FreeShippingBar({ subtotal }: { subtotal: number }) {
+  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const percent = Math.min(
+    100,
+    Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100)
+  );
+
+  return (
+    <div
+      className="rounded-lg border border-brand-line bg-brand-soft/60 p-3.5"
+      role="status"
+    >
+      <div className="flex items-center gap-2 text-xs font-semibold leading-5">
+        <Truck className="size-4 shrink-0 text-brand-ink" aria-hidden />
+        {remaining > 0 ? (
+          <span>
+            فاضل <b className="text-brand-ink">{formatPrice(remaining)}</b> وتحصل
+            على شحن مجاني!
+          </span>
+        ) : (
+          <span className="text-brand-ink">
+            مبروك! طلبك مؤهل للشحن المجاني 🎉
+          </span>
+        )}
+      </div>
+      <div
+        className="mt-2.5 h-2 overflow-hidden rounded-full bg-white"
+        aria-hidden
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-all duration-500",
+            remaining > 0 ? "bg-brand" : "bg-brand-ink"
+          )}
+          style={{ width: `${Math.max(percent, 4)}%` }}
+        />
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">
+        الشحن مجاني للطلبات فوق {formatPrice(FREE_SHIPPING_THRESHOLD)} — وأقل
+        من كده رسوم شحن {formatPrice(SHIPPING_FEE)}
+      </p>
+    </div>
+  );
+}
 
 export function CartView() {
   const { items, count, subtotal } = useCart();
@@ -146,6 +197,10 @@ export function CartView() {
         <aside className="card-surface sticky top-24 p-6">
           <h2 className="text-lg font-bold">ملخص الطلب</h2>
 
+          <div className="mt-4">
+            <FreeShippingBar subtotal={subtotal} />
+          </div>
+
           <dl className="mt-5 space-y-3 text-sm">
             <div className="flex items-center justify-between">
               <dt className="text-muted">عدد القطع</dt>
@@ -157,14 +212,18 @@ export function CartView() {
             </div>
             <div className="flex items-center justify-between">
               <dt className="text-muted">الشحن</dt>
-              <dd className="text-xs text-muted">يُحدد عند تأكيد الطلب</dd>
+              <dd className="text-xs text-muted">
+                {subtotal >= FREE_SHIPPING_THRESHOLD
+                  ? "مجاني 🎉"
+                  : formatPrice(SHIPPING_FEE)}
+              </dd>
             </div>
           </dl>
 
           <div className="mt-5 flex items-center justify-between border-t border-line pt-5">
-            <span className="font-bold">الإجمالي</span>
+            <span className="font-bold">الإجمالي (مع الشحن)</span>
             <span className="text-xl font-bold text-brand-ink">
-              {formatPrice(subtotal)}
+              {formatPrice(subtotal + (subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE))}
             </span>
           </div>
 

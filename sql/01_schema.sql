@@ -24,10 +24,16 @@ create table if not exists public.categories (
                 and slug ~ '^[a-z0-9؀-ۿ-]+$'
               ),
   description text,
+  image_url   text,
   sort_order  integer not null default 0,
   is_active   boolean not null default true,
   created_at  timestamptz not null default now()
 );
+
+-- MIGRATION: projects that ran the earlier schema version have a
+-- `categories` table without the card image. Added automatically
+-- (no-op when it already exists).
+alter table public.categories add column if not exists image_url text;
 
 -- ------------------------------------------------------------
 -- products (medical clothing)

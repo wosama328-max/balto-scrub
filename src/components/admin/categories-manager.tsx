@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
   Eye,
   EyeOff,
+  ImagePlus,
   Pencil,
   Plus,
   Trash2,
@@ -22,6 +23,7 @@ import {
   toggleCategoryActiveAction,
   moveCategoryAction,
 } from "@/actions/admin/categories";
+import { compressImageFile } from "@/lib/image-resize";
 import { slugify } from "@/lib/slugify";
 import { cn } from "@/lib/utils";
 import type { AdminCategoryInfo } from "@/lib/db/categories";
@@ -280,6 +282,18 @@ function CategoryModal({
   const [slugTouched, setSlugTouched] = useState(category !== null);
   const [description, setDescription] = useState(category?.description ?? "");
 
+  const [imageCurrent, setImageCurrent] = useState(category?.imageUrl ?? "");
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  function selectImage(file: File | null) {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImagePreview(file ? URL.createObjectURL(file) : null);
+    if (!file && imageInputRef.current) imageInputRef.current.value = "";
+  }
+
+  const imageSrc = imagePreview ?? imageCurrent;
+
   useEffect(() => {
     if (state.status === "success") {
       onClose();
@@ -295,7 +309,35 @@ function CategoryModal({
       title={category ? `تعديل التصنيف: ${category.name}` : "إضافة تصنيف"}
     >
       <form action={formAction} className="space-y-4" noValidate>
-        <input type="hidden" name="id" value={category?.id ?? ""} />
+        <input suppressHydrationWarning type="hidden" name="id" value={category?.id ?? ""} />
+        <input suppressHydrationWarning type="hidden" name="imageCurrent" value={imageCurrent} />
+        <input
+          suppressHydrationWarning
+          type="file"
+          id="categoryImageFile"
+          ref={imageInputRef}
+          name="imageFile"
+          accept="image/jpeg,image/png,image/webp,image/avif"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0] ?? null;
+            if (!file) {
+              selectImage(null);
+              return;
+            }
+            const compressed = await compressImageFile(file);
+            // Swap the compressed file into the input so the form
+            // submits it (not the original, possibly 5MB+, photo).
+            try {
+              const dt = new DataTransfer();
+              dt.items.add(compressed);
+              if (imageInputRef.current) imageInputRef.current.files = dt.files;
+            } catch {
+              /* older browsers: the original file is submitted */
+            }
+            selectImage(compressed);
+          }}
+        />
 
         {state.status === "error" && state.message ? (
           <div
@@ -342,6 +384,56 @@ function CategoryModal({
           placeholder="وصف قصير يظهر في بطاقة التصنيف"
           className="min-h-20"
         />
+
+        {/* Card image */}
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-ink">
+            صورة البطاقة (اختيارية)
+          </p>
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="relative aspect-[16/10] w-40 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
+              {imageSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={imageSrc}
+                  alt="معاينة صورة التصنيف"
+                  className="size-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 grid place-items-center p-3 text-center text-xs leading-5 text-muted">
+                  بدون صورة — ستُستخدم صورة أحد منتجات التصنيف تلقائيًا
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="categoryImageFile"
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-bold text-ink transition-colors hover:bg-brand-strong"
+              >
+                <ImagePlus className="size-4" aria-hidden />
+                {imageCurrent || imagePreview ? "تغيير الصورة" : "اختيار صورة"}
+              </label>
+              {imageCurrent || imagePreview ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-9"
+                  onClick={() => {
+                    selectImage(null);
+                    setImageCurrent("");
+                  }}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                  إزالة الصورة
+                </Button>
+              ) : null}
+              <p className="max-w-52 text-xs leading-5 text-muted">
+                تظهر في بطاقة التصنيف بالصفحة الرئيسية — JPG / PNG / WebP / AVIF
+                بحد أقصى 4MB
+              </p>
+            </div>
+          </div>
+        </div>
 
         <div className="flex gap-3 pt-2">
           <Button type="submit" className="flex-1" loading={isPending}>

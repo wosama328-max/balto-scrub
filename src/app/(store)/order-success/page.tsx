@@ -113,16 +113,16 @@ export default async function OrderSuccessPage({ searchParams }: PageProps) {
 
         <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Link
-            href="/products"
+            href={`/track?order=${orderNumber}`}
             className="inline-flex h-12 items-center justify-center rounded-lg bg-brand px-8 text-base font-bold text-ink transition-colors hover:bg-brand-strong"
           >
-            متابعة التسوق
+            تتبع طلبك
           </Link>
           <Link
-            href="/"
+            href="/products"
             className="inline-flex h-12 items-center justify-center rounded-lg border border-line bg-white px-8 text-base font-semibold transition-colors hover:border-brand-line hover:text-brand-ink"
           >
-            الرئيسية
+            متابعة التسوق
           </Link>
         </div>
       </div>

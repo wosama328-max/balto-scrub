@@ -7,11 +7,15 @@ import {
   ChevronDown,
   ChevronUp,
   ImagePlus,
+  ShieldAlert,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { saveSettingsAction } from "@/actions/admin/settings";
+import { verifyOperationPasswordAction } from "@/actions/admin/security";
+import { compressImageFile } from "@/lib/image-resize";
 import { cn } from "@/lib/utils";
 import {
   HOME_SECTION_IDS,
@@ -109,11 +113,75 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
   const [heroFile, setHeroFile] = useState<File | null>(null);
   const [heroPreview, setHeroPreview] = useState<string | null>(null);
   const heroInputRef = useRef<HTMLInputElement>(null);
+
+  // بطاقة العروض في قسم التصنيفات
+  const [offersEnabled, setOffersEnabled] = useState(initial.offersEnabled);
+  const [offersImageCurrent, setOffersImageCurrent] = useState(
+    initial.offersImage ?? ""
+  );
+  const offersInputRef = useRef<HTMLInputElement>(null);
+  const [offersPreview, setOffersPreview] = useState<string | null>(null);
+
+  const offersPreviewSrc = offersPreview ?? offersImageCurrent;
+
+  function selectOffersFile(file: File | null) {
+    if (offersPreview) URL.revokeObjectURL(offersPreview);
+    setOffersPreview(file ? URL.createObjectURL(file) : null);
+    if (!file && offersInputRef.current) offersInputRef.current.value = "";
+  }
+
   const [homeCategoriesCount, setHomeCategoriesCount] = useState<string>(
     initial.homeCategoriesCount === "all"
       ? "all"
       : String(initial.homeCategoriesCount)
   );
+
+  // Maintenance toggle is password-gated: flipping the switch opens a
+  // modal first; the switch only moves after the password verifies.
+  const [pendingMaintenance, setPendingMaintenance] = useState<boolean | null>(
+    null
+  );
+  const [maintenancePassword, setMaintenancePassword] = useState("");
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  function requestMaintenanceToggle(next: boolean) {
+    setMaintenancePassword("");
+    setVerifyError(null);
+    setPendingMaintenance(next);
+  }
+
+  function closeMaintenanceModal() {
+    setPendingMaintenance(null);
+    setMaintenancePassword("");
+    setVerifyError(null);
+    setIsVerifying(false);
+  }
+
+  async function submitMaintenancePassword() {
+    if (pendingMaintenance === null || isVerifying) return;
+    setIsVerifying(true);
+    setVerifyError(null);
+    const result = await verifyOperationPasswordAction(
+      "maintenance",
+      maintenancePassword
+    );
+    if (result.status === "ok") {
+      setMaintenanceMode(pendingMaintenance);
+      closeMaintenanceModal();
+      return;
+    }
+    setIsVerifying(false);
+    if (result.status === "wrong") {
+      setVerifyError("كلمة السر غير صحيحة");
+    } else if (result.status === "not_set") {
+      setVerifyError(
+        "لم يتم ضبط كلمة السر بعد — أضفها في جدول admin_passwords في Supabase (purpose = maintenance)"
+      );
+    } else {
+      setVerifyError(result.message);
+    }
+  }
 
   function selectHeroFile(file: File | null) {
     if (heroPreview) URL.revokeObjectURL(heroPreview);
@@ -133,8 +201,10 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
     if (state.status !== "success") return;
     setHeroCurrent(state.heroImage ?? "");
     selectHeroFile(null);
+    setOffersImageCurrent(state.offersImage ?? "");
+    selectOffersFile(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.status, state.heroImage]);
+  }, [state.status, state.heroImage, state.offersImage]);
 
   const heroPreviewSrc = heroFile && heroPreview ? heroPreview : heroCurrent;
 
@@ -159,31 +229,74 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
   }
 
   return (
-    <form action={formAction} className="space-y-6" noValidate>
+    <>
+      <form action={formAction} className="space-y-6" noValidate>
       <input
+        suppressHydrationWarning
         type="hidden"
         name="maintenanceMode"
         value={String(maintenanceMode)}
       />
       <input
+        suppressHydrationWarning
         type="hidden"
         name="homeSections"
         value={JSON.stringify(homeSections)}
       />
       <input
+        suppressHydrationWarning
         type="hidden"
         name="heroImageCurrent"
         value={heroCurrent}
       />
       <input
-        type="file"
-        id="heroImageFile"
-        ref={heroInputRef}
-        name="heroImageFile"
-        accept={HERO_ACCEPTED_TYPES.join(",")}
-        className="hidden"
-        onChange={(e) => selectHeroFile(e.target.files?.[0] ?? null)}
+        suppressHydrationWarning
+        type="hidden"
+        name="offersEnabled"
+        value={String(offersEnabled)}
       />
+      <input
+        suppressHydrationWarning
+        type="hidden"
+        name="offersImageCurrent"
+        value={offersImageCurrent}
+      />
+        <input
+          suppressHydrationWarning
+          type="file"
+          id="offersImageFile"
+          ref={offersInputRef}
+          name="offersImageFile"
+          accept={HERO_ACCEPTED_TYPES.join(",")}
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0] ?? null;
+            const compressed = file ? await compressImageFile(file) : null;
+            if (compressed) {
+              try {
+                const dt = new DataTransfer();
+                dt.items.add(compressed);
+                if (offersInputRef.current) offersInputRef.current.files = dt.files;
+              } catch {
+                /* older browsers: the original file is submitted */
+              }
+            }
+            selectOffersFile(compressed);
+          }}
+        />
+        <input
+          suppressHydrationWarning
+          type="file"
+          id="heroImageFile"
+          ref={heroInputRef}
+          name="heroImageFile"
+          accept={HERO_ACCEPTED_TYPES.join(",")}
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0] ?? null;
+            selectHeroFile(file ? await compressImageFile(file) : null);
+          }}
+        />
 
       {state.status === "success" ? (
         <div className="flex items-center gap-2.5 rounded-lg border border-success/25 bg-success/5 px-4 py-3 text-sm font-medium text-success">
@@ -209,7 +322,7 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
             <h2 className="font-bold">وضع الصيانة</h2>
             <Switch
               checked={maintenanceMode}
-              onChange={setMaintenanceMode}
+              onChange={requestMaintenanceToggle}
               label="تفعيل وضع الصيانة"
               description="يقفل المتجر أمام الزوار ويظهر لهم صفحة صيانة — يمكنك أنت معاينة الموقع بشكل طبيعي"
             />
@@ -317,6 +430,73 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
               error={fieldErrors.homeCategoriesCount}
               hint="الحد الأقصى لعدد بطاقات التصنيفات في الصفحة الرئيسية — «كل التصنيفات» يُظهر كل التصنيفات النشطة (بجانب بطاقة العروض)"
             />
+          </section>
+
+          {/* Offers card (categories section) */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div>
+              <h2 className="font-bold">بطاقة «العروض»</h2>
+              <p className="mt-1 text-xs leading-6 text-muted">
+                البطاقة الخضراء الثابتة بجانب التصنيفات في الصفحة الرئيسية —
+                بتفتح على كل المنتجات اللي عليها خصم (تُحدَّد من صفحة المنتج
+                عبر «السعر قبل الخصم»)
+              </p>
+            </div>
+
+            <Switch
+              checked={offersEnabled}
+              onChange={setOffersEnabled}
+              label="إظهار بطاقة العروض"
+              description="عند الإخفاء يختفي قسم «العروض» من الصفحة الرئيسية"
+            />
+
+            <div className="flex flex-wrap items-start gap-4">
+              <div className="relative aspect-[16/10] w-40 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
+                {offersPreviewSrc ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={offersPreviewSrc}
+                    alt="معاينة صورة بطاقة العروض"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 grid place-items-center p-3 text-center text-xs leading-5 text-muted">
+                    بدون صورة — ستُستخدم صورة أول منتج عليه خصم تلقائيًا
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label
+                  htmlFor="offersImageFile"
+                  className="inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-bold text-ink transition-colors hover:bg-brand-strong"
+                >
+                  <ImagePlus className="size-4" aria-hidden />
+                  {offersImageCurrent || offersPreview
+                    ? "تغيير الصورة"
+                    : "اختيار صورة"}
+                </label>
+
+                {offersImageCurrent || offersPreview ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectOffersFile(null);
+                      setOffersImageCurrent("");
+                    }}
+                    className="inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-danger/40 px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger/5"
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                    إزالة الصورة
+                  </button>
+                ) : null}
+
+                <p className="max-w-52 text-xs leading-5 text-muted">
+                  صورة مخصصة لبطاقة العروض — JPG / PNG / WebP / AVIF بحد أقصى
+                  4MB
+                </p>
+              </div>
+            </div>
           </section>
 
           {/* Hero image */}
@@ -492,6 +672,70 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
           </section>
         </aside>
       </div>
-    </form>
+
+      </form>
+
+      {/* Password gate for the maintenance switch — must live OUTSIDE
+          the settings <form>: nested <form> elements are invalid HTML. */}
+      <Modal
+        open={pendingMaintenance !== null}
+        onClose={closeMaintenanceModal}
+        title={
+          pendingMaintenance
+            ? "تأكيد تفعيل وضع الصيانة"
+            : "تأكيد إيقاف وضع الصيانة"
+        }
+        description={
+          pendingMaintenance
+            ? "سيتم إغلاق المتجر أمام الزوار بعد الحفظ — أدخل كلمة السر للمتابعة"
+            : "سيتم إعادة فتح المتجر للزوار بعد الحفظ — أدخل كلمة السر للمتابعة"
+        }
+        className="max-w-sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitMaintenancePassword();
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label="كلمة السر"
+            name="maintenancePassword"
+            type="password"
+            autoComplete="current-password"
+            dir="ltr"
+            className="text-left"
+            value={maintenancePassword}
+            onChange={(e) => setMaintenancePassword(e.target.value)}
+            autoFocus
+            required
+          />
+          {verifyError ? (
+            <p
+              role="alert"
+              className="flex items-start gap-2 text-xs font-medium leading-6 text-danger"
+            >
+              <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {verifyError}
+            </p>
+          ) : null}
+          <div className="flex gap-3 pt-1">
+            <Button type="submit" className="flex-1" loading={isVerifying}>
+              تأكيد
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={closeMaintenanceModal}
+              disabled={isVerifying}
+            >
+              إلغاء
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }
