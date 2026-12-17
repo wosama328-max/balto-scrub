@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ============================================================
-   بالطو واسكراب / BALTO & SCRUB — Design System
+   bitora — Design System
    White-dominant medical e-commerce identity.
    Green (#C8F000, extracted from the official logo) is an ACCENT:
    buttons, badges, selected/active states. Never flood the page.
@@ -109,6 +109,7 @@
   .loading-bar {
     animation: loading-bar 1.2s ease-in-out infinite;
   }
+
 }
 
 @keyframes loading-bar {

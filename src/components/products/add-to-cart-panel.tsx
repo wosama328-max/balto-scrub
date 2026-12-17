@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { QuantitySelector } from "@/components/ui/quantity-selector";
 import { useToast } from "@/components/ui/toast";
 import { cartStore } from "@/lib/cart/store";
+import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 import type { ProductSummary } from "@/lib/db/types";
@@ -14,7 +15,9 @@ import type { ProductSummary } from "@/lib/db/types";
 export function AddToCartPanel({ product }: { product: ProductSummary }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | null>(
+    product.sizes.length === 1 ? product.sizes[0]!.size : null
+  );
   const [selectedColor, setSelectedColor] = useState<string | null>(
     product.colors[0]?.name ?? null
   );
@@ -50,15 +53,31 @@ export function AddToCartPanel({ product }: { product: ProductSummary }) {
       quantity,
       maxStock: selected.stock,
     });
+    trackAnalyticsEvent({
+      eventType: "add_to_cart",
+      productId: product.id,
+      productSlug: product.slug,
+      value: product.price * quantity,
+      metadata: {
+        productName: product.name,
+        slug: product.slug,
+        price: product.price,
+        quantity,
+        size: selected.size,
+        color: selectedColor,
+      },
+    });
     return true;
   }
 
   function handleAdd() {
     if (addToCart()) {
+      const showSize =
+        product.sizes.length > 1 || selectedSize !== "قياسي";
       toast({
         variant: "success",
         title: "تمت الإضافة إلى السلة",
-        description: `${product.name} — مقاس ${selectedSize}${selectedColor ? ` — ${selectedColor}` : ""}`,
+        description: `${product.name}${showSize ? ` — مقاس ${selectedSize}` : ""}${selectedColor ? ` — ${selectedColor}` : ""}`,
       });
     }
   }
@@ -115,75 +134,94 @@ export function AddToCartPanel({ product }: { product: ProductSummary }) {
         </div>
       ) : null}
 
-      {/* Sizes */}
-      <div>
-        <div className="mb-2.5 flex items-center justify-between">
-          <p className="text-sm font-semibold">
-            المقاس
-            <span className="ms-1 text-danger" aria-hidden>
-              *
-            </span>
-          </p>
-          {selected ? (
-            selected.stock > 0 ? (
-              <p
-                className={cn(
-                  "text-xs font-medium",
-                  selected.stock <= 3 ? "text-warning" : "text-success"
-                )}
-              >
-                {selected.stock <= 3
-                  ? `كمية محدودة — تبقى ${formatNumber(selected.stock)} قطع`
-                  : "متوفر"}
-              </p>
-            ) : (
-              <p className="text-xs font-medium text-danger">نفدت الكمية</p>
-            )
+      {/* Sizes — hidden when the product has a single option */}
+      {product.sizes.length > 1 ? (
+        <div>
+          <div className="mb-2.5 flex items-center justify-between">
+            <p className="text-sm font-semibold">
+              المقاس
+              <span className="ms-1 text-danger" aria-hidden>
+                *
+              </span>
+            </p>
+            {selected ? (
+              selected.stock > 0 ? (
+                <p
+                  className={cn(
+                    "text-xs font-medium",
+                    selected.stock <= 3 ? "text-warning" : "text-success"
+                  )}
+                >
+                  {selected.stock <= 3
+                    ? `كمية محدودة — تبقى ${formatNumber(selected.stock)} قطع`
+                    : "متوفر"}
+                </p>
+              ) : (
+                <p className="text-xs font-medium text-danger">نفدت الكمية</p>
+              )
+            ) : null}
+          </div>
+
+          <div
+            className="flex flex-wrap gap-2"
+            role="radiogroup"
+            aria-label="المقاسات المتاحة"
+          >
+            {product.sizes.map((s) => {
+              const isSelected = selectedSize === s.size;
+              const disabled = s.stock <= 0;
+              return (
+                <button
+                  key={s.size}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={disabled}
+                  onClick={() => {
+                    setSelectedSize(s.size);
+                    setSizeError(false);
+                    setQuantity(1);
+                  }}
+                  className={cn(
+                    "min-w-12 cursor-pointer rounded-lg border px-3 py-2.5 text-sm font-bold transition-colors",
+                    isSelected
+                      ? "border-brand-ink bg-brand-soft text-brand-ink"
+                      : "border-line text-ink/70 hover:border-brand-line hover:text-brand-ink",
+                    disabled &&
+                      "cursor-not-allowed border-line/60 text-muted/50 line-through hover:border-line/60",
+                    sizeError && !isSelected && "border-danger/50"
+                  )}
+                >
+                  {s.size}
+                </button>
+              );
+            })}
+          </div>
+
+          {sizeError ? (
+            <p role="alert" className="mt-2 text-xs font-medium text-danger">
+              يرجى اختيار المقاس قبل الإضافة إلى السلة
+            </p>
           ) : null}
         </div>
-
-        <div
-          className="flex flex-wrap gap-2"
-          role="radiogroup"
-          aria-label="المقاسات المتاحة"
+      ) : selected ? (
+        <p
+          className={cn(
+            "text-xs font-medium",
+            selected.stock <= 0
+              ? "text-danger"
+              : selected.stock <= 3
+                ? "text-warning"
+                : "text-success"
+          )}
         >
-          {product.sizes.map((s) => {
-            const isSelected = selectedSize === s.size;
-            const disabled = s.stock <= 0;
-            return (
-              <button
-                key={s.size}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                disabled={disabled}
-                onClick={() => {
-                  setSelectedSize(s.size);
-                  setSizeError(false);
-                  setQuantity(1);
-                }}
-                className={cn(
-                  "min-w-12 cursor-pointer rounded-lg border px-3 py-2.5 text-sm font-bold transition-colors",
-                  isSelected
-                    ? "border-brand-ink bg-brand-soft text-brand-ink"
-                    : "border-line text-ink/70 hover:border-brand-line hover:text-brand-ink",
-                  disabled &&
-                    "cursor-not-allowed border-line/60 text-muted/50 line-through hover:border-line/60",
-                  sizeError && !isSelected && "border-danger/50"
-                )}
-              >
-                {s.size}
-              </button>
-            );
-          })}
-        </div>
-
-        {sizeError ? (
-          <p role="alert" className="mt-2 text-xs font-medium text-danger">
-            يرجى اختيار المقاس قبل الإضافة إلى السلة
-          </p>
-        ) : null}
-      </div>
+          {selected.stock <= 0
+            ? "نفدت الكمية"
+            : selected.stock <= 3
+              ? `كمية محدودة — تبقى ${formatNumber(selected.stock)} قطع`
+              : "متوفر"}
+        </p>
+      ) : null}
 
       {/* Quantity */}
       <div className="flex flex-wrap items-center gap-4">

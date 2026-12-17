@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -15,8 +16,17 @@ import {
   SHIPPING_FEE,
 } from "@/lib/constants";
 import { sendOrderNotificationEmail } from "@/lib/email/send";
+import { sendOrderTelegramNotification } from "@/lib/telegram/send";
 import { getStoreSettings } from "@/lib/db/settings";
+import { getSiteUrl } from "@/lib/env";
 import { formatDateTime, formatNumber, formatPrice } from "@/lib/format";
+import type { MetaContentsItem } from "@/lib/meta/events";
+import {
+  buildPurchaseCustomData,
+  getMetaCapiConfig,
+  metaUserDataFromHeaders,
+  sendMetaCapiEvent,
+} from "@/lib/meta/server";
 import type {
   CartLineInput,
   CreateOrderInput,
@@ -271,6 +281,8 @@ type CreateOrderRpcResult = {
   order_id: string;
   order_number: string;
   subtotal: number;
+  shipping_fee?: number;
+  discount?: number;
   total: number;
   items: {
     name: string;
@@ -293,7 +305,16 @@ function firstFieldErrors(error: z.ZodError): Record<string, string> {
 }
 
 export async function createOrderAction(
-  input: CreateOrderInput & { website?: string; couponCode?: string | null }
+  input: CreateOrderInput & {
+    website?: string;
+    couponCode?: string | null;
+    /** Client analytics ids (optional, validated separately). */
+    analytics?: {
+      visitId?: string;
+      visitorId?: string;
+      fbclid?: string | null;
+    };
+  }
 ): Promise<CreateOrderResult> {
   // Honeypot — humans never fill this hidden field.
   if (typeof input === "object" && input !== null && input.website) {
@@ -388,9 +409,105 @@ export async function createOrderAction(
 
   const result = data as CreateOrderRpcResult;
 
-  // Email is best-effort: a failure is logged but NEVER deletes/rolls
-  // back the saved order.
-  const emailResult = await sendOrderNotificationEmail({
+  // Analytics identities are optional — invalid values are ignored.
+  const analyticsParsed = orderAnalyticsSchema.safeParse(
+    input.analytics ?? {}
+  );
+  const analytics = analyticsParsed.success ? analyticsParsed.data : {};
+  const metaEventId = randomUUID();
+  const total = toNumber(result.total);
+
+  // Meta contents line up with the RPC result order (same input order).
+  const purchaseContents: MetaContentsItem[] = parsed.data.items.map(
+    (item, index) => {
+      const rpcItem = result.items[index];
+      return {
+        id: item.productId,
+        quantity: item.quantity,
+        item_price:
+          Math.round(Math.max(0, toNumber(rpcItem?.unit_price)) * 100) / 100,
+      };
+    }
+  );
+
+  // Best-effort analytics: purchase event row + Conversions API.
+  const purchaseTracking = Promise.resolve(
+    supabase.rpc("track_analytics_event", {
+      p_event_id: metaEventId,
+      p_visit_id: analytics.visitId ?? null,
+      p_visitor_id: analytics.visitorId ?? null,
+      p_event_type: "purchase",
+      p_product_id:
+        parsed.data.items.length === 1
+          ? parsed.data.items[0]!.productId
+          : null,
+      p_product_slug: null,
+      p_path: "/checkout",
+      p_value: total,
+      p_currency: "EGP",
+      p_metadata: {
+        orderNumber: result.order_number,
+        orderId: result.order_id,
+        items: parsed.data.items.map((item, index) => ({
+          productId: item.productId,
+          name: result.items[index]?.name ?? null,
+          size: item.size,
+          color: item.color ?? null,
+          quantity: item.quantity,
+          unitPrice: purchaseContents[index]?.item_price ?? 0,
+        })),
+      },
+      p_meta_event_id: metaEventId,
+    })
+  ).then(
+    (res) => {
+      if (res.error) {
+        console.error(
+          `[order ${result.order_number}] purchase analytics event failed:`,
+          res.error.message
+        );
+      }
+    },
+    (err: unknown) => {
+      console.error(
+        `[order ${result.order_number}] purchase analytics event failed:`,
+        err
+      );
+    }
+  );
+
+  const metaConfig = getMetaCapiConfig(
+    settings.metaPixelId ?? process.env.NEXT_PUBLIC_META_PIXEL_ID
+  );
+  const metaPurchase = metaConfig
+    ? sendMetaCapiEvent(metaConfig, {
+        eventName: "Purchase",
+        eventId: metaEventId,
+        eventSourceUrl: `${getSiteUrl()}/checkout`,
+        userData: metaUserDataFromHeaders(headerList, {
+          visitorId: analytics.visitorId,
+          fbclid: analytics.fbclid,
+          phone: parsed.data.phone,
+          fullName: parsed.data.fullName,
+        }),
+        customData: buildPurchaseCustomData({
+          orderNumber: result.order_number,
+          total,
+          contents: purchaseContents,
+        }),
+      }).then((res) => {
+        if (!res.ok) {
+          console.error(
+            `[order ${result.order_number}] Meta CAPI Purchase failed:`,
+            res.error
+          );
+        }
+      })
+    : Promise.resolve();
+
+  // Notifications (email + Telegram) are best-effort: a failure is
+  // logged but NEVER deletes/rolls back the saved order.
+  const notificationData = {
     orderNumber: result.order_number,
     createdAtLabel: formatDateTime(new Date().toISOString()),
     customerName: parsed.data.fullName,
@@ -408,8 +525,19 @@ export async function createOrderAction(
       subtotal: toNumber(i.subtotal),
     })),
     subtotal: toNumber(result.subtotal),
-    total: toNumber(result.total),
-  });
+    shippingFee:
+      result.shipping_fee === undefined
+        ? undefined
+        : toNumber(result.shipping_fee),
+    discount:
+      result.discount === undefined ? undefined : toNumber(result.discount),
+    total,
+  };
+
+  const [emailResult, telegramResult] = await Promise.all([
+    sendOrderNotificationEmail(notificationData),
+    sendOrderTelegramNotification(notificationData),
+  ]);
 
   if (!emailResult.ok) {
     console.error(
@@ -418,9 +546,36 @@ export async function createOrderAction(
     );
   }
 
+  if (!telegramResult.ok && telegramResult.error !== "missing_telegram_config") {
+    console.error(
+      `[order ${result.order_number}] saved successfully, but the Telegram notification failed:`,
+      telegramResult.error
+    );
+  }
+
+  // Let best-effort tracking settle, but never fail the order because of it.
+  await Promise.allSettled([purchaseTracking, metaPurchase]);
+
   return {
     ok: true,
     orderNumber: result.order_number,
-    total: toNumber(result.total),
+    total,
+    metaEventId,
   };
 }
+
+const orderAnalyticsSchema = z.object({
+  visitId: z
+    .string()
+    .min(8)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  visitorId: z
+    .string()
+    .min(8)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  fbclid: z.string().trim().max(300).nullable().optional(),
+});

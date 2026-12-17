@@ -76,7 +76,7 @@ export function CategoriesManager({ categories }: { categories: Row[] }) {
         <div className="rounded-xl border border-dashed border-line bg-surface/60 px-6 py-14 text-center">
           <p className="font-bold">لا توجد تصنيفات بعد</p>
           <p className="mt-2 text-sm leading-7 text-muted">
-            أضف أول تصنيف لتنظيم منتجاتك (بالطو، اسكراب، ملابس طبية...).
+            أضف أول تصنيف لتنظيم منتجاتك (إلكترونيات، منزل، موضة، جمال...).
           </p>
         </div>
       ) : (
@@ -358,7 +358,7 @@ function CategoryModal({
           }}
           error={state.fieldErrors?.name}
           required
-          placeholder="مثال: البالطو الطبي"
+          placeholder="مثال: الإلكترونيات"
         />
 
         <Input

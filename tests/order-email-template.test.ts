@@ -21,7 +21,9 @@ const BASE_DATA = {
 describe("renderOrderNotificationEmail", () => {
   it("includes the order number, customer and contact info", () => {
     const { subject, html } = renderOrderNotificationEmail(BASE_DATA);
+    expect(subject).toContain("bitora");
     expect(subject).toContain("BS-100042");
+    expect(html).toContain("bitora");
     expect(html).toContain("BS-100042");
     expect(html).toContain("محمد أحمد");
     expect(html).toContain("01012345678");
@@ -48,6 +50,18 @@ describe("renderOrderNotificationEmail", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<b>ملاحظات</b>");
+  });
+
+  it("shows shipping fee and discount rows when provided", () => {
+    const { html } = renderOrderNotificationEmail({
+      ...BASE_DATA,
+      shippingFee: 50,
+      discount: 25,
+      total: 825,
+    });
+    expect(html).toContain("الشحن");
+    expect(html).toContain("الخصم");
+    expect(html).toContain("825");
   });
 
   it("omits the notes row when there are no notes", () => {

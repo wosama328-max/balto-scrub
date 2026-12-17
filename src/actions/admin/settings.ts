@@ -92,26 +92,23 @@ export async function saveSettingsAction(
     homeSectionsParsed = [];
   }
 
-  // ---- hero image: new upload wins; otherwise keep/remove current ----
-  const heroFile = formData.get("heroImageFile");
-  const heroCurrent = String(formData.get("heroImageCurrent") ?? "").trim();
-  let heroImage: string | null = heroCurrent.length > 0 ? heroCurrent : null;
-  const uploadedPaths: string[] = [];
-
-  if (heroFile instanceof File && heroFile.size > 0) {
-    try {
-      const { url, path } = await uploadSettingsImage(supabase, heroFile, "hero");
-      heroImage = url;
-      uploadedPaths.push(path);
-    } catch (err) {
-      return {
-        status: "error",
-        message: err instanceof Error ? err.message : "تعذر رفع الصورة",
-      };
-    }
+  let bannerImagesParsed: unknown;
+  try {
+    bannerImagesParsed = JSON.parse(
+      String(formData.get("bannerImagesCurrent") ?? "[]")
+    );
+  } catch {
+    bannerImagesParsed = [];
   }
+  const keptBannerImages = Array.isArray(bannerImagesParsed)
+    ? bannerImagesParsed
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.trim())
+        .filter((v) => v.length > 0)
+    : [];
 
-  // ---- offers card image (same rules) ----
+  // ---- offers card image: new upload wins; otherwise keep/remove current ----
+  const uploadedPaths: string[] = [];
   const offersFile = formData.get("offersImageFile");
   const offersCurrent = String(formData.get("offersImageCurrent") ?? "").trim();
   let offersImage: string | null =
@@ -137,6 +134,31 @@ export async function saveSettingsAction(
     }
   }
 
+  // ---- homepage banner images: kept existing + newly uploaded ----
+  const uploadedBannerUrls: string[] = [];
+  const bannerFiles = formData.getAll("bannerImagesFiles");
+  for (const entry of bannerFiles) {
+    if (!(entry instanceof File) || entry.size === 0) continue;
+    try {
+      const { url, path } = await uploadSettingsImage(
+        supabase,
+        entry,
+        "banners"
+      );
+      uploadedBannerUrls.push(url);
+      uploadedPaths.push(path);
+    } catch (err) {
+      if (uploadedPaths.length > 0) {
+        await supabase.storage.from(STORAGE_BUCKET).remove(uploadedPaths);
+      }
+      return {
+        status: "error",
+        message: err instanceof Error ? err.message : "تعذر رفع الصورة",
+      };
+    }
+  }
+  const bannerImages = [...keptBannerImages, ...uploadedBannerUrls];
+
   const parsed = settingsSchema.safeParse({
     maintenanceMode: formData.get("maintenanceMode") === "true",
     maintenanceMessage: String(formData.get("maintenanceMessage") ?? ""),
@@ -147,11 +169,12 @@ export async function saveSettingsAction(
     facebookUrl: nullable("facebookUrl"),
     instagramUrl: nullable("instagramUrl"),
     shippingNote: String(formData.get("shippingNote") ?? ""),
-    heroImage,
+    bannerImages,
     homeCategoriesCount: String(formData.get("homeCategoriesCount") ?? "all"),
     homeSections: homeSectionsParsed,
     offersEnabled: formData.get("offersEnabled") === "true",
     offersImage,
+    metaPixelId: nullable("metaPixelId"),
   });
 
   if (!parsed.success) {
@@ -175,6 +198,20 @@ export async function saveSettingsAction(
   const data = parsed.data;
   const now = new Date().toISOString();
 
+  // Previous banner images (to clean up removed Storage files afterwards).
+  let oldBannerImages: string[] = [];
+  const { data: oldBannerRow } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "banner_images")
+    .maybeSingle();
+  const oldBannerRaw = (oldBannerRow as { value?: unknown } | null)?.value;
+  if (Array.isArray(oldBannerRaw)) {
+    oldBannerImages = oldBannerRaw.filter(
+      (v): v is string => typeof v === "string"
+    );
+  }
+
   // NOTE: nullable settings are stored as empty strings, NOT SQL NULL —
   // the `value` column is jsonb NOT NULL, and PostgREST converts JSON
   // null to SQL NULL on insert. The reader treats "" as "unset".
@@ -188,11 +225,12 @@ export async function saveSettingsAction(
     { key: "facebook_url", value: data.facebookUrl ?? "" },
     { key: "instagram_url", value: data.instagramUrl ?? "" },
     { key: "shipping_note", value: data.shippingNote },
-    { key: "hero_image", value: data.heroImage ?? "" },
+    { key: "banner_images", value: data.bannerImages },
     { key: "home_categories_count", value: data.homeCategoriesCount },
     { key: "home_sections", value: data.homeSections },
     { key: "offers_enabled", value: data.offersEnabled },
     { key: "offers_image", value: data.offersImage ?? "" },
+    { key: "meta_pixel_id", value: data.metaPixelId ?? "" },
   ].map((row) => ({ ...row, updated_at: now }));
 
   const { error } = await supabase
@@ -235,17 +273,24 @@ export async function saveSettingsAction(
     };
   }
 
-  // Best-effort cleanup: remove the previous hero/offers images from
+  // Best-effort cleanup: remove previous offers/banner images from
   // Storage when they were replaced or cleared (external URLs have no
   // object).
   const replacedPaths: string[] = [];
-  if (heroCurrent && heroCurrent !== data.heroImage) {
-    const oldPath = storagePathFromUrl(heroCurrent);
-    if (oldPath && !uploadedPaths.includes(oldPath)) replacedPaths.push(oldPath);
-  }
   if (offersCurrent && offersCurrent !== data.offersImage) {
     const oldPath = storagePathFromUrl(offersCurrent);
     if (oldPath && !uploadedPaths.includes(oldPath) && !replacedPaths.includes(oldPath)) {
+      replacedPaths.push(oldPath);
+    }
+  }
+  for (const oldUrl of oldBannerImages) {
+    if (data.bannerImages.includes(oldUrl)) continue;
+    const oldPath = storagePathFromUrl(oldUrl);
+    if (
+      oldPath &&
+      !uploadedPaths.includes(oldPath) &&
+      !replacedPaths.includes(oldPath)
+    ) {
       replacedPaths.push(oldPath);
     }
   }
@@ -258,5 +303,9 @@ export async function saveSettingsAction(
   revalidatePath("/", "layout");
   revalidatePath("/admin/settings");
 
-  return { status: "success", heroImage: data.heroImage, offersImage: data.offersImage };
+  return {
+    status: "success",
+    bannerImages: data.bannerImages,
+    offersImage: data.offersImage,
+  };
 }

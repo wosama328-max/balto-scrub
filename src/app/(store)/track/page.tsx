@@ -13,7 +13,7 @@ type PageProps = {
 
 export default async function TrackOrderPage({ searchParams }: PageProps) {
   const { order } = await searchParams;
-  // Prefill from /track?order=BS-XXXXXX (e.g. the order-success page).
+  // Prefill from /track?order=BT-XXXXXX (e.g. the order-success page).
   const initialOrderNumber = (order ?? "").trim().toUpperCase().slice(0, 20);
 
   return (

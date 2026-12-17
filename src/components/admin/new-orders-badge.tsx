@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ADMIN_PENDING_POLL_MS } from "@/lib/constants";
 
@@ -13,6 +13,9 @@ export function NewOrdersBadge() {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, setPending] = useState<number | null>(null);
+  // Last known count — kept in a ref so the comparison never happens
+  // inside a state updater (router.refresh() must not run during render).
+  const pendingRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,12 +30,13 @@ export function NewOrdersBadge() {
         if (cancelled) return;
         const next = Number(data.pending);
         if (Number.isFinite(next) && next >= 0) {
-          setPending((prev) => {
-            // Refresh server data when new orders arrive (or the user
-            // processes them elsewhere).
-            if (prev !== null && next !== prev) router.refresh();
-            return next;
-          });
+          const prev = pendingRef.current;
+          pendingRef.current = next;
+          setPending(next);
+          // Refresh server data when new orders arrive (or the user
+          // processes them elsewhere). Skipped on the first poll so the
+          // initial mount does not trigger an extra refresh.
+          if (prev !== null && next !== prev) router.refresh();
         }
       } catch {
         /* offline — try again next tick */

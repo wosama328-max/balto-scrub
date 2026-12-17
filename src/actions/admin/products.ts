@@ -8,9 +8,15 @@ import {
   ACCEPTED_IMAGE_TYPES,
   MAX_IMAGE_SIZE_BYTES,
   MAX_PRODUCT_IMAGES,
+  MAX_PRODUCT_VIDEOS,
+  MAX_VIDEO_TITLE_LENGTH,
   productFormSchema,
 } from "@/lib/validation/product";
-import type { ActionResult, ProductFormState } from "@/lib/checkout-types";
+import type {
+  ActionResult,
+  PrepareProductVideoResult,
+  ProductFormState,
+} from "@/lib/checkout-types";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +27,14 @@ const EXT_BY_TYPE: Record<string, string> = {
   "image/webp": "webp",
   "image/avif": "avif",
 };
+
+const VIDEO_EXT_BY_TYPE: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+};
+
+const VIDEO_STORAGE_PATH_PATTERN =
+  /^videos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-z-]+\.(mp4|webm)$/i;
 
 /** Requires an authenticated admin session — called for every action. */
 async function requireAdmin() {
@@ -84,6 +98,10 @@ export async function saveProductAction(
     fit: String(formData.get("fit") ?? ""),
     usageNote: String(formData.get("usageNote") ?? ""),
     price: String(formData.get("price") ?? ""),
+    platform: String(formData.get("platform") ?? ""),
+    costPrice: String(formData.get("costPrice") ?? ""),
+    supplierUrl: String(formData.get("supplierUrl") ?? ""),
+    supplierNote: String(formData.get("supplierNote") ?? ""),
     oldPrice: oldPriceRaw === "" ? null : oldPriceRaw,
     isActive: formData.get("isActive") === "true",
     featured: formData.get("featured") === "true",
@@ -196,6 +214,31 @@ export async function saveProductAction(
     productId = created.id;
   }
 
+  // ---- upsert sourcing info (platform + real cost, admin-only) ----
+  const { error: sourcingError } = await supabase
+    .from("product_sourcing")
+    .upsert(
+      {
+        product_id: productId,
+        platform: data.platform,
+        cost_price: data.costPrice,
+        supplier_url: data.supplierUrl?.trim() ? data.supplierUrl.trim() : null,
+        supplier_note: data.supplierNote?.trim()
+          ? data.supplierNote.trim()
+          : null,
+      },
+      { onConflict: "product_id" }
+    );
+
+  if (sourcingError) {
+    console.error("[products] sourcing upsert failed:", sourcingError.message);
+    return {
+      status: "error",
+      message:
+        "تم حفظ بيانات المنتج الأساسية، لكن تعذر حفظ بيانات التوريد (المنصة/التكلفة) — تأكد من تشغيل ملف SQL الخاص بالتحديث وحاول مرة أخرى",
+    };
+  }
+
   // ---- replace sizes (order_items store text snapshots, so deleting
   //      size rows never breaks historical orders) ----
   const { error: sizesDeleteError } = await supabase
@@ -291,14 +334,20 @@ export async function deleteProductAction(
     return { ok: false, error: "معرّف المنتج غير صحيح" };
   }
 
-  const { data: images } = await supabase
-    .from("product_images")
-    .select("storage_path")
-    .eq("product_id", productId);
+  const [{ data: images }, { data: videos }] = await Promise.all([
+    supabase
+      .from("product_images")
+      .select("storage_path")
+      .eq("product_id", productId),
+    supabase
+      .from("product_videos")
+      .select("storage_path")
+      .eq("product_id", productId),
+  ]);
 
   // External URLs (demo seed photos) have nothing in Storage to remove.
-  const paths = (images ?? [])
-    .map((img) => img.storage_path)
+  const paths = [...(images ?? []), ...(videos ?? [])]
+    .map((item: { storage_path: string }) => item.storage_path)
     .filter((path) => !/^https?:\/\//i.test(path));
   if (paths.length > 0) {
     const { error: removeError } = await supabase.storage
@@ -499,5 +548,210 @@ export async function moveProductImageAction(
 
   revalidatePath(`/admin/products/${image.product_id}/edit`);
   revalidatePath("/products");
+  return { ok: true };
+}
+
+/* ============================================================
+   Product videos (direct-to-storage upload via signed URL)
+   ============================================================ */
+
+export async function prepareProductVideoUploadAction(
+  productId: string,
+  mimeType: string
+): Promise<PrepareProductVideoResult> {
+  const { supabase, authorized } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(productId)) {
+    return { ok: false, error: "معرّف المنتج غير صحيح" };
+  }
+
+  const ext = VIDEO_EXT_BY_TYPE[String(mimeType ?? "").trim().toLowerCase()];
+  if (!ext) {
+    return {
+      ok: false,
+      error: "صيغة الفيديو غير مدعومة — المسموح: MP4 أو WebM",
+    };
+  }
+
+  const { data: product } = await supabase
+    .from("products")
+    .select("id")
+    .eq("id", productId)
+    .maybeSingle();
+  if (!product) return { ok: false, error: "المنتج غير موجود" };
+
+  const { data: existingVideos } = await supabase
+    .from("product_videos")
+    .select("id")
+    .eq("product_id", productId);
+  if ((existingVideos?.length ?? 0) >= MAX_PRODUCT_VIDEOS) {
+    return {
+      ok: false,
+      error: `الحد الأقصى ${MAX_PRODUCT_VIDEOS} فيديوهات لكل منتج`,
+    };
+  }
+
+  const path = `videos/${productId}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+  const { data: signed, error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !signed) {
+    console.error("[products] signed video upload failed:", error?.message);
+    return {
+      ok: false,
+      error: "تعذر تجهيز رفع الفيديو — تحقق من الاتصال وحاول مرة أخرى",
+    };
+  }
+
+  return { ok: true, path: signed.path || path, token: signed.token };
+}
+
+export async function addProductVideoAction(input: {
+  productId: string;
+  storagePath: string;
+  title?: string;
+}): Promise<ActionResult> {
+  const { supabase, authorized } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+
+  const productId =
+    typeof input?.productId === "string" ? input.productId.trim() : "";
+  const storagePath =
+    typeof input?.storagePath === "string" ? input.storagePath.trim() : "";
+
+  if (!UUID_REGEX.test(productId)) {
+    return { ok: false, error: "معرّف المنتج غير صحيح" };
+  }
+  if (
+    !VIDEO_STORAGE_PATH_PATTERN.test(storagePath) ||
+    !storagePath.startsWith(`videos/${productId}/`)
+  ) {
+    return { ok: false, error: "مسار الفيديو غير صحيح" };
+  }
+
+  const rawTitle = typeof input?.title === "string" ? input.title.trim() : "";
+  const title = rawTitle ? rawTitle.slice(0, MAX_VIDEO_TITLE_LENGTH) : null;
+
+  const { data: existingVideos } = await supabase
+    .from("product_videos")
+    .select("id, sort_order")
+    .eq("product_id", productId)
+    .order("sort_order", { ascending: true });
+
+  const list = existingVideos ?? [];
+  if (list.length >= MAX_PRODUCT_VIDEOS) {
+    await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+    return {
+      ok: false,
+      error: `الحد الأقصى ${MAX_PRODUCT_VIDEOS} فيديوهات لكل منتج`,
+    };
+  }
+
+  const lastOrder = list.reduce(
+    (max: number, row: { sort_order?: number | null }) =>
+      Math.max(max, Number(row.sort_order) || 0),
+    -1
+  );
+
+  const { error } = await supabase.from("product_videos").insert({
+    product_id: productId,
+    storage_path: storagePath,
+    title,
+    sort_order: lastOrder + 1,
+  });
+
+  if (error) {
+    console.error("[products] video insert failed:", error.message);
+    // Don't leave an orphaned file in Storage.
+    await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+    return { ok: false, error: "تعذر حفظ الفيديو — حاول مرة أخرى" };
+  }
+
+  revalidateStore(productId);
+  return { ok: true };
+}
+
+export async function deleteProductVideoAction(
+  videoId: string
+): Promise<ActionResult> {
+  const { supabase, authorized } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(videoId)) {
+    return { ok: false, error: "معرّف الفيديو غير صحيح" };
+  }
+
+  const { data: video } = await supabase
+    .from("product_videos")
+    .select("id, product_id, storage_path")
+    .eq("id", videoId)
+    .maybeSingle();
+
+  if (!video) return { ok: false, error: "الفيديو غير موجود" };
+
+  if (video.storage_path && !/^https?:\/\//i.test(video.storage_path)) {
+    await supabase.storage.from(STORAGE_BUCKET).remove([video.storage_path]);
+  }
+
+  const { error } = await supabase
+    .from("product_videos")
+    .delete()
+    .eq("id", videoId);
+
+  if (error) return { ok: false, error: "تعذر حذف الفيديو" };
+
+  revalidateStore(video.product_id);
+  return { ok: true };
+}
+
+export async function moveProductVideoAction(
+  videoId: string,
+  direction: "up" | "down"
+): Promise<ActionResult> {
+  const { supabase, authorized } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(videoId)) {
+    return { ok: false, error: "معرّف الفيديو غير صحيح" };
+  }
+  if (direction !== "up" && direction !== "down") {
+    return { ok: false, error: "اتجاه غير صحيح" };
+  }
+
+  const { data: video } = await supabase
+    .from("product_videos")
+    .select("id, product_id")
+    .eq("id", videoId)
+    .maybeSingle();
+
+  if (!video) return { ok: false, error: "الفيديو غير موجود" };
+
+  const { data: allVideos } = await supabase
+    .from("product_videos")
+    .select("id")
+    .eq("product_id", video.product_id)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  const list = allVideos ?? [];
+  const index = list.findIndex((v: { id: string }) => v.id === videoId);
+  if (index === -1) return { ok: false, error: "الفيديو غير موجود" };
+
+  const targetIndex = direction === "up" ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= list.length) return { ok: true };
+
+  const reordered = list.slice();
+  const current = reordered[index]!;
+  const target = reordered[targetIndex]!;
+  reordered[index] = target;
+  reordered[targetIndex] = current;
+
+  for (let i = 0; i < reordered.length; i++) {
+    const item = reordered[i]!;
+    await supabase
+      .from("product_videos")
+      .update({ sort_order: i })
+      .eq("id", item.id);
+  }
+
+  revalidateStore(video.product_id);
   return { ok: true };
 }

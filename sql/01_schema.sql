@@ -1,5 +1,5 @@
 -- ============================================================
--- بالطو واسكراب / BALTO & SCRUB — 01_schema.sql
+-- bitora — 01_schema.sql
 -- Tables, indexes, triggers, and Row Level Security.
 --
 -- FULLY IDEMPOTENT / MIGRATION-SAFE:
@@ -71,6 +71,19 @@ alter table public.products add column if not exists gender text;
 alter table public.products add column if not exists fit text;
 alter table public.products add column if not exists usage_note text;
 alter table public.products add column if not exists sort_order integer not null default 0;
+
+-- ------------------------------------------------------------
+-- product_sourcing (dropshipping: Tajer / Safqa platform + real cost)
+-- Admin-only via RLS — the storefront/anon can never read cost prices.
+-- ------------------------------------------------------------
+create table if not exists public.product_sourcing (
+  product_id    uuid primary key references public.products(id) on delete cascade,
+  platform      text not null check (platform in ('tajer', 'safqa')),
+  cost_price    numeric(10,2) not null default 0 check (cost_price >= 0),
+  supplier_url  text check (supplier_url is null or char_length(supplier_url) <= 500),
+  supplier_note text check (supplier_note is null or char_length(supplier_note) <= 300),
+  updated_at    timestamptz not null default now()
+);
 
 -- ------------------------------------------------------------
 -- settings (single store-wide configuration, key/value)
@@ -160,8 +173,11 @@ create table if not exists public.order_items (
   created_at         timestamptz not null default now()
 );
 
--- MIGRATION: add the color snapshot column to pre-existing tables.
+-- MIGRATION: snapshot columns for pre-existing tables.
 alter table public.order_items add column if not exists color text;
+alter table public.order_items add column if not exists cost_price numeric(10,2) not null default 0;
+alter table public.order_items add column if not exists platform text;
+alter table public.order_items add column if not exists supplier_url text;
 
 -- ------------------------------------------------------------
 -- Order numbers: BS-100001, BS-100002, ...
@@ -221,6 +237,7 @@ alter table public.product_colors  enable row level security;
 alter table public.product_images  enable row level security;
 alter table public.orders          enable row level security;
 alter table public.order_items     enable row level security;
+alter table public.product_sourcing enable row level security;
 alter table public.settings        enable row level security;
 
 -- ---------- public settings read (storefront needs it) ----------
@@ -344,6 +361,27 @@ create policy "admin_update_product_images"
 drop policy if exists "admin_delete_product_images" on public.product_images;
 create policy "admin_delete_product_images"
   on public.product_images for delete to authenticated
+  using (true);
+
+-- ---------- product_sourcing: admin only (no anon policies) ----------
+drop policy if exists "admin_select_product_sourcing" on public.product_sourcing;
+create policy "admin_select_product_sourcing"
+  on public.product_sourcing for select to authenticated
+  using (true);
+
+drop policy if exists "admin_insert_product_sourcing" on public.product_sourcing;
+create policy "admin_insert_product_sourcing"
+  on public.product_sourcing for insert to authenticated
+  with check (true);
+
+drop policy if exists "admin_update_product_sourcing" on public.product_sourcing;
+create policy "admin_update_product_sourcing"
+  on public.product_sourcing for update to authenticated
+  using (true) with check (true);
+
+drop policy if exists "admin_delete_product_sourcing" on public.product_sourcing;
+create policy "admin_delete_product_sourcing"
+  on public.product_sourcing for delete to authenticated
   using (true);
 
 -- ---------- orders: admin only ----------

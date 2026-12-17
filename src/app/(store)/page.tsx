@@ -1,7 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeft, Feather, Ruler, Scissors, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Banknote,
+  ShieldCheck,
+  Truck,
+} from "lucide-react";
+import { HeroBanner } from "@/components/home/hero-banner";
 import { ProductGrid } from "@/components/products/product-card";
 import { ProductGridSkeleton } from "@/components/ui/skeleton";
 import { getBestSellers, getNewArrivals } from "@/lib/db/products";
@@ -16,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 /** Props every home section receives (most ignore them). */
 type SectionProps = {
-  heroImage: string | null;
+  bannerImages: string[];
   homeCategoriesCount: HomeCategoriesCount;
   offersEnabled: boolean;
   offersImage: string | null;
@@ -24,24 +31,24 @@ type SectionProps = {
 
 const WHY_CARDS = [
   {
-    icon: Feather,
-    title: "خامات مريحة",
-    description: "أقمشة تسمح بالتهوية والحركة الطبيعية طول يوم العمل.",
+    icon: BadgeCheck,
+    title: "منتجات مختارة بعناية",
+    description: "نختار لك منتجات عملية ومميزة بجودة تستحق سعرها.",
   },
   {
-    icon: Ruler,
-    title: "مقاسات متنوعة",
-    description: "من XS إلى XXL بقَصّات تناسب الجميع.",
+    icon: Banknote,
+    title: "ادفع عند الاستلام",
+    description: "استلم طلبك أولًا وتأكد منه قبل الدفع نقدًا.",
   },
   {
-    icon: Scissors,
-    title: "تصميم عملي",
-    description: "جيوب مدروسة وتفاصيل تناسب بيئة العمل الطبي.",
+    icon: Truck,
+    title: "شحن لكل مصر",
+    description: "توصيل سريع لكل المحافظات خلال 2-5 أيام عمل.",
   },
   {
     icon: ShieldCheck,
-    title: "جودة تناسب يوم العمل",
-    description: "خامات تتحمل الغسيل المتكرر مع الحفاظ على الشكل واللون.",
+    title: "تسوق مطمئن",
+    description: "إمكانية الاستبدال أو الاسترجاع خلال 14 يومًا.",
   },
 ];
 
@@ -49,84 +56,15 @@ const WHY_CARDS = [
    Sections — each resilient (a DB hiccup degrades gracefully)
    ------------------------------------------------------------ */
 
-function HeroSection({ heroImage }: SectionProps) {
+function HeroBannerSection({ bannerImages }: SectionProps) {
+  if (bannerImages.length === 0) return null;
+
   return (
-    <section className="border-b border-line">
-      <div className="container-page grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-16 lg:py-20">
-        {/* Copy */}
-        <div>
-          <h1 className="text-4xl font-bold leading-tight sm:text-5xl">
-            بالطو واسكراب
-          </h1>
-          <p className="mt-5 max-w-md text-base leading-8 text-muted sm:text-lg">
-            ملابس طبية تجمع بين الراحة والمظهر الاحترافي — بالطو أطباء
-            واسكراب ويونيفورمات بخامات مريحة تناسب يوم عملك.
-          </p>
-
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              href="/products"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-8 text-base font-bold text-ink transition-colors hover:bg-brand-strong active:translate-y-px"
-            >
-              تسوق الآن
-              <ArrowLeft className="size-4.5" aria-hidden />
-            </Link>
-            <Link
-              href="#categories"
-              className="inline-flex h-12 items-center justify-center rounded-lg border border-line bg-white px-8 text-base font-semibold text-ink transition-colors hover:border-brand-line hover:text-brand-ink"
-            >
-              استكشف المنتجات
-            </Link>
-          </div>
-
-          <p className="mt-8 text-xs leading-6 text-muted">
-            دفع عند الاستلام · شحن لكل محافظات مصر · استبدال خلال 14 يومًا
-          </p>
-        </div>
-
-        {/* Visual — hidden on phones, shown from tablet up */}
-        <div className="hidden md:block">
-          <Suspense
-            fallback={
-              <div className="mx-auto aspect-[4/3] w-full max-w-md animate-pulse rounded-2xl bg-surface lg:max-w-none" />
-            }
-          >
-            <HeroVisual heroImage={heroImage} />
-          </Suspense>
-        </div>
+    <section className="pt-4 pb-8 sm:pt-6 sm:pb-10">
+      <div className="container-page">
+        <HeroBanner images={bannerImages} />
       </div>
     </section>
-  );
-}
-
-async function HeroVisual({ heroImage }: { heroImage: string | null }) {
-  // Priority: the image chosen in settings → best-seller product → logo.
-  let hero: ProductSummary | null = null;
-  if (!heroImage) {
-    try {
-      const products = await getBestSellers(1);
-      hero = products[0] ?? null;
-    } catch {
-      hero = null;
-    }
-  }
-
-  const imageSrc = heroImage ?? hero?.imageUrl ?? "/logo-official.jpg";
-
-  return (
-    <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-        <Image
-          src={imageSrc}
-          alt={hero?.name ?? SITE.name}
-          width={900}
-          height={1125}
-          priority
-          sizes="(max-width: 1024px) 90vw, 45vw"
-          className="h-auto w-full object-cover"
-        />
-      </div>
-    </div>
   );
 }
 
@@ -259,7 +197,7 @@ function CategoriesSection({
 async function BestSellersGrid() {
   let products: ProductSummary[] = [];
   try {
-    products = await getBestSellers(8);
+    products = await getBestSellers(10);
   } catch {
     // degrade gracefully
   }
@@ -297,7 +235,7 @@ function BestSellersSection() {
             <ArrowLeft className="size-4" aria-hidden />
           </Link>
         </div>
-        <Suspense fallback={<ProductGridSkeleton />}>
+        <Suspense fallback={<ProductGridSkeleton count={10} />}>
           <BestSellersGrid />
         </Suspense>
       </div>
@@ -308,7 +246,7 @@ function BestSellersSection() {
 async function NewArrivalsGrid() {
   let products: ProductSummary[] = [];
   try {
-    products = await getNewArrivals(4);
+    products = await getNewArrivals(5);
   } catch {
     // degrade gracefully
   }
@@ -333,7 +271,7 @@ function NewArrivalsSection() {
           <ArrowLeft className="size-4" aria-hidden />
         </Link>
       </div>
-      <Suspense fallback={<ProductGridSkeleton count={4} />}>
+      <Suspense fallback={<ProductGridSkeleton count={5} />}>
         <NewArrivalsGrid />
       </Suspense>
     </section>
@@ -347,7 +285,7 @@ function WhySection() {
         <div className="mx-auto max-w-xl text-center">
           <p className="section-kicker">وعدنا لك</p>
           <h2 className="mt-1.5 text-2xl font-bold sm:text-3xl">
-            لماذا بالطو واسكراب؟
+            لماذا {SITE.name}؟
           </h2>
         </div>
 
@@ -379,10 +317,10 @@ function CtaSection() {
     <section className="container-page py-14 sm:py-16">
       <div className="rounded-2xl border border-brand-line bg-brand-soft p-8 text-center sm:p-12">
         <h2 className="text-2xl font-bold sm:text-3xl">
-          جهز إطلالتك الطبية الكاملة
+          تسوّق بثقة من {SITE.name}
         </h2>
         <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-muted sm:text-base">
-          بالطو واسكراب ويونيفورم بجودة تناسب يوم عملك — اطلب الآن وادفع عند
+          منتجات مختارة بعناية وتوصيل لكل محافظات مصر — اطلب الآن وادفع عند
           الاستلام.
         </p>
         <Link
@@ -399,9 +337,9 @@ function CtaSection() {
 
 const SECTION_COMPONENTS: Record<
   HomeSectionId,
-  (props: SectionProps) => React.ReactElement
+  (props: SectionProps) => React.ReactElement | null
 > = {
-  hero: HeroSection,
+  hero: HeroBannerSection,
   categories: CategoriesSection,
   best_sellers: BestSellersSection,
   new_arrivals: NewArrivalsSection,
@@ -422,7 +360,7 @@ export default async function HomePage() {
     name: SITE.name,
     alternateName: SITE.nameLatin,
     url: getSiteUrl(),
-    logo: `${getSiteUrl()}/logo-official.jpg`,
+    logo: `${getSiteUrl()}/bitora-logo.png`,
     description: SITE.description,
     areaServed: "EG",
   };
@@ -443,7 +381,7 @@ export default async function HomePage() {
         return Section ? (
           <Section
             key={section.id}
-            heroImage={settings.heroImage}
+            bannerImages={settings.bannerImages}
             homeCategoriesCount={settings.homeCategoriesCount}
             offersEnabled={settings.offersEnabled}
             offersImage={settings.offersImage}

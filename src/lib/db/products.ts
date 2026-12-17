@@ -7,11 +7,15 @@ import type {
   ProductColorRow,
   ProductDetails,
   ProductImageInfo,
+  ProductVideoInfo,
   ProductSizeInfo,
   ProductSummary,
   ProductImageRow,
+  ProductVideoRow,
   ProductSizeRow,
   ProductRow,
+  ProductSourcingRow,
+  ProductSourcingInfo,
   CategoryRow,
   CategoryInfo,
 } from "@/lib/db/types";
@@ -63,14 +67,23 @@ export function getProductImageUrl(
 /* ---------------- raw shapes ---------------- */
 
 const PRODUCT_SELECT =
-  "id, name, slug, description, price, old_price, is_active, featured, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+  "id, name, slug, description, price, old_price, is_active, featured, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, sort_order, created_at), product_videos(id, product_id, storage_path, title, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+
+/**
+ * Admin-only select: joins the sourcing table (platform + real cost).
+ * NEVER use this in storefront queries — anon has no read policy on
+ * product_sourcing, so the join would fail / leak nothing.
+ */
+const ADMIN_PRODUCT_SELECT = `${PRODUCT_SELECT}, product_sourcing(product_id, platform, cost_price, supplier_url, supplier_note)`;
 
 type RawProduct = Omit<ProductRow, "category_id"> & {
   category_id?: string | null;
   categories?: CategoryRow | CategoryRow[] | null;
   product_images?: ProductImageRow[];
+  product_videos?: ProductVideoRow[];
   product_sizes?: ProductSizeRow[];
   product_colors?: ProductColorRow[];
+  product_sourcing?: ProductSourcingRow | ProductSourcingRow[] | null;
 };
 
 function toRawProduct(row: unknown): RawProduct {
@@ -95,6 +108,24 @@ function mapImages(rows: ProductImageRow[] | undefined): ProductImageInfo[] {
     .filter((img) => img.url.length > 0);
 }
 
+function mapVideos(rows: ProductVideoRow[] | undefined): ProductVideoInfo[] {
+  return (rows ?? [])
+    .slice()
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order ||
+        a.created_at.localeCompare(b.created_at)
+    )
+    .map((video) => ({
+      id: video.id,
+      url: getProductImageUrl(video.storage_path) ?? "",
+      storagePath: video.storage_path,
+      title: video.title,
+      sortOrder: video.sort_order,
+    }))
+    .filter((video) => video.url.length > 0);
+}
+
 function mapSizes(rows: ProductSizeRow[] | undefined): ProductSizeInfo[] {
   return (rows ?? [])
     .slice()
@@ -104,6 +135,20 @@ function mapSizes(rows: ProductSizeRow[] | undefined): ProductSizeInfo[] {
 
 function mapColors(rows: ProductColorRow[] | undefined): ProductColorInfo[] {
   return (rows ?? []).map((c) => ({ id: c.id, name: c.name, hex: c.hex }));
+}
+
+function mapSourcing(
+  row: ProductSourcingRow | ProductSourcingRow[] | null | undefined
+): ProductSourcingInfo | null {
+  if (!row) return null;
+  const single = Array.isArray(row) ? row[0] : row;
+  if (!single) return null;
+  return {
+    platform: single.platform,
+    costPrice: toNumber(single.cost_price),
+    supplierUrl: single.supplier_url ?? null,
+    supplierNote: single.supplier_note ?? null,
+  };
 }
 
 function mapCategory(
@@ -125,6 +170,7 @@ function mapCategory(
 
 export function mapProduct(raw: RawProduct): ProductDetails {
   const images = mapImages(raw.product_images);
+  const videos = mapVideos(raw.product_videos);
   const sizes = mapSizes(raw.product_sizes);
   const colors = mapColors(raw.product_colors);
   const price = toNumber(raw.price);
@@ -154,8 +200,10 @@ export function mapProduct(raw: RawProduct): ProductDetails {
     inStock: totalStock > 0,
     isActive: raw.is_active,
     featured: raw.featured,
+    sourcing: mapSourcing(raw.product_sourcing),
     description: raw.description,
     images,
+    videos,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
@@ -310,7 +358,7 @@ export async function getAllProductsAdmin(): Promise<ProductDetails[]> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_SELECT)
+    .select(ADMIN_PRODUCT_SELECT)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: false });
 
@@ -324,7 +372,7 @@ export async function getProductByIdAdmin(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_SELECT)
+    .select(ADMIN_PRODUCT_SELECT)
     .eq("id", id)
     .maybeSingle();
 

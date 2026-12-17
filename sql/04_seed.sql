@@ -1,21 +1,22 @@
 -- ============================================================
--- بالطو واسكراب / BALTO & SCRUB — 04_seed.sql (OPTIONAL)
--- Demo categories + medical clothing products so you can test the
--- store before uploading real photography through the admin
--- dashboard.
+-- bitora — 04_seed.sql (OPTIONAL)
+-- Demo dropshipping categories + products (Tajer / Safqa) so you
+-- can test the store before adding your own products.
 --
 -- Products are created WITHOUT images — cards show the branded
 -- placeholder until you upload images in /admin/products/[id]/edit.
+-- (Run 05_seed_real_images.sql afterwards for demo photos.)
 --
--- NOTE: if your project still contains demo products from the
--- earlier (winter clothing) schema, delete them from the admin
--- dashboard (Products -> حذف) or run this once before seeding:
+-- NOTE: if your project still contains the old medical-clothing
+-- demo products, delete them from the admin dashboard assistant
+-- or run this once before seeding:
 --
 --   delete from public.products where slug in (
---     'classic-wool-coat', 'cream-double-breasted-coat',
---     'padded-waterproof-jacket', 'knitted-wool-cardigan'
+--     'classic-medical-coat', 'womens-medical-coat',
+--     'mens-medical-scrub', 'womens-medical-scrub',
+--     'full-scrub-set', 'medical-work-uniform'
 --   );
---   (product_images / product_sizes cascade automatically)
+--   (product_images / product_sizes / product_sourcing cascade)
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -23,9 +24,13 @@
 -- ------------------------------------------------------------
 insert into public.categories (name, slug, description, sort_order)
 values
-  ('البالطو الطبي',  'balto',   'بالطو أطباء بخامات فاخرة وقَصّات كلاسيكية وعصرية', 1),
-  ('الاسكراب الطبي', 'scrubs',  'أطقم اسكراب مريحة بألوان متنوعة تناسب يوم العمل الطويل', 2),
-  ('الملابس الطبية', 'uniforms', 'يونيفورمات وطقم عمل كاملة للفرق الطبية والتمريض', 3)
+  ('الإلكترونيات',      'electronics',   'سماعات، ساعات ذكية، إكسسوارات موبايل وأجهزة مميزة', 1),
+  ('المنزل والمطبخ',    'home-kitchen',  'أدوات منزلية ومطبخ عملية بتصميمات عصرية', 2),
+  ('الموضة',            'fashion',       'ملابس، أحذية، شنط وإكسسوارات لكل الأذواق', 3),
+  ('الجمال والعناية',   'beauty',        'منتجات عناية بالبشرة والشعر ومستحضرات تجميل', 4),
+  ('الرياضة',           'sports',        'مستلزمات رياضية ولياقة بدنية', 5),
+  ('مستلزمات الأطفال',  'kids',          'ألعاب ومستلزمات الأطفال والعناية بهم', 6),
+  ('أدوات ومتفرقات',    'misc',          'منتجات عملية متنوعة للسيارة والعمل والاستخدام اليومي', 7)
 on conflict (slug) do nothing;
 
 -- ------------------------------------------------------------
@@ -40,109 +45,114 @@ select
   v.price, v.old_price, true, v.featured
 from (values
   (
-    'بالطو طبي كلاسيك',
-    'classic-medical-coat',
-    'بالطو أطباء كلاسيكي بقَصّة مستقيمة وثلاثة جيوب أمامية، من خامة قطن/بوليستر سهلة الكي ومقاومة للتجاعيد. مثالي للعمل اليومي في المستشفيات والعيادات.',
-    'balto', 'قطن / بوليستر', 'يونيسكس', 'Regular', 'مستشفيات',
-    850.00, 950.00, true
+    'سماعة بلوتوث لاسلكية برو',
+    'wireless-bluetooth-headphones-pro',
+    'سماعة لاسلكية بتقنية بلوتوث 5.3 وعزل إلغاء الضوضاء، بطارية تدوم حتى 30 ساعة مع علبة الشحن، مناسبة للمكالمات والموسيقى والرياضة.',
+    'electronics', 'بلاستيك ABS', 'للجميع', 'Over-ear', 'مكالمات / موسيقى / رياضة',
+    650.00, 850.00, true
   ),
   (
-    'بالطو طبي نسائي بقَصّة أنيقة',
-    'womens-medical-coat',
-    'بالطو نسائي بخصر محدد وقَصّة عصرية تمنح إطلالة احترافية مريحة. جيبان أماميان وجيب صدر، مع أزرار عالية الجودة.',
-    'balto', 'قطن / بوليستر', 'نسائي', 'Slim', 'عيادات',
-    890.00, null::numeric, true
+    'ساعة ذكية رياضي',
+    'smart-sports-watch',
+    'ساعة ذكية بشاشة AMOLED ومتابعة النبض والأكسجين والخطوات، مقاومة للماء وبطارية تدوم أيام، متوافقة مع أندرويد و iOS.',
+    'electronics', 'سيليكون / ألومنيوم', 'للجميع', 'رياضي', 'لياقة / متابعة صحية',
+    780.00, 990.00, true
   ),
   (
-    'اسكراب طبي رجالي',
-    'mens-medical-scrub',
-    'طقم اسكراب رجالي (توب + بنطال) من خامة خفيفة تسمح بالتهوية وحركة مريحة طول اليوم. بنطال بحزام مطاطي وجيوب عملية.',
-    'scrubs', 'خامة ميديكال كومفورت', 'رجالي', 'Regular', 'مستشفيات',
-    750.00, 850.00, true
+    'منظم مطبخ متعدد الاستخدامات',
+    'multifunction-kitchen-organizer',
+    'منظم مطبخ عملي بعدة أدراج وأقسام لترتيب الأدوات والبهارات، خامة متينة سهلة التنظيف بتصميم يوفر مساحة الرخامة.',
+    'home-kitchen', 'بلاستيك عالي الجودة', 'منزلي', 'عصري', 'تنظيم المطبخ',
+    320.00, null::numeric, false
   ),
   (
-    'اسكراب طبي نسائي',
-    'womens-medical-scrub',
-    'طقم اسكراب نسائي بألوان متنوعة وقَصّة مريحة تمنح مظهرًا عمليًا وأنيقًا. توب بجيبين أماميين وبنطال بحزام مطاطي.',
-    'scrubs', 'خامة ميديكال كومفورت', 'نسائي', 'Regular', 'مستشفيات',
-    720.00, null::numeric, true
+    'حقيبة ظهر عصرية مقاومة للماء',
+    'waterproof-laptop-backpack',
+    'شنطة ظهر أنيقة بخامة مقاومة للماء وجيب مبطن للابتوب حتى 15.6 بوصة ومنفذ USB، مناسبة للعمل والسفر والجامعة.',
+    'fashion', 'بوليستر مقاوم للماء', 'للجميع', 'Regular', 'عمل / سفر / جامعة',
+    520.00, 650.00, true
   ),
   (
-    'طقم اسكراب كامل — توب وبنطال',
-    'full-scrub-set',
-    'طقم اسكراب كامل بخامة مضادة للسوائل وخفيفة الوزن، متوفر بألوان متعددة لتناسب أقسام المستشفى المختلفة.',
-    'scrubs', 'بوليستر', 'يونيسكس', 'Relaxed', 'مستشفيات',
-    980.00, 1150.00, true
+    'طقم عناية بالبشرة 4 قطع',
+    'skincare-routine-set',
+    'طقم عناية يومي يشمل غسول وترطيب وسيروم وحماية شمسية بمكونات لطيفة تناسب أغلب أنواع البشرة.',
+    'beauty', 'مكونات طبيعية', 'للجميع', 'طقم عناية', 'بشرة / ترطيب / حماية',
+    430.00, 550.00, false
   ),
   (
-    'يونيفورم طبي عملي',
-    'medical-work-uniform',
-    'يونيفورم عمل متكامل للفرق الطبية والتمريض — قميص وبنطال بخامة متينة تتحمل الغسيل المتكرر مع الحفاظ على الشكل واللون.',
-    'uniforms', 'قطن / بوليستر', 'يونيسكس', 'Regular', 'مستشفيات',
-    1100.00, null::numeric, false
+    'دمبل رياضي قابل للتعديل',
+    'adjustable-dumbbell-set',
+    'دمبل قابل لتعديل الوزن مناسب للتمرين المنزلي وتقوية عضلات الذراع والكتف، بقبضة مانعة للانزلاق.',
+    'sports', 'معدن / مطاط', 'للجميع', 'رياضي', 'تمارين منزلية',
+    690.00, 820.00, false
+  ),
+  (
+    'لعبة تركيب تعليمية للأطفال',
+    'kids-building-blocks-set',
+    'مجموعة مكعبات بناء ملونة لتنمية المهارات الحركية والذكاء لدى الأطفال، قطع آمنة وخالية من الحواف الحادة.',
+    'kids', 'بلاستيك آمن', 'أطفال', 'تعليمي', 'ألعاب / تنمية مهارات',
+    280.00, 350.00, true
+  ),
+  (
+    'حامل موبايل للسيارة مغناطيسي',
+    'magnetic-car-phone-holder',
+    'حامل موبايل مغناطيسي قوي يثبت على فتحة التكييف أو التابلوه، سهل التركيب ويدعم الشحن اللاسلكي.',
+    'misc', 'ألومنيوم / مغناطيس', 'للجميع', 'عملي', 'سيارة / يومي',
+    210.00, 280.00, false
   )
 ) as v(name, slug, description, category_slug, material, gender, fit, usage_note, price, old_price, featured)
 join public.categories c on c.slug = v.category_slug
 on conflict (slug) do nothing;
 
 -- ------------------------------------------------------------
--- Sizes + stock
+-- Sourcing (dropshipping platform + real cost price + supplier link)
+-- Replace the demo URLs with the real product links from Tajer/Safqa.
+-- ------------------------------------------------------------
+insert into public.product_sourcing (product_id, platform, cost_price, supplier_url, supplier_note)
+select p.id, s.platform, s.cost_price, s.supplier_url, s.supplier_note
+from public.products p
+join (values
+  ('wireless-bluetooth-headphones-pro', 'tajer', 420.00, 'https://tajer.com/example/headphones-pro', 'شحن من مستودع القاهرة'),
+  ('smart-sports-watch',               'safqa', 510.00, 'https://safqa.com/example/smart-watch',    'متاح بعدة ألوان'),
+  ('multifunction-kitchen-organizer',  'tajer', 210.00, 'https://tajer.com/example/kitchen-org',   'توصيل 2-4 أيام'),
+  ('waterproof-laptop-backpack',       'safqa', 335.00, 'https://safqa.com/example/backpack',      null),
+  ('skincare-routine-set',             'tajer', 275.00, 'https://tajer.com/example/skincare-set',  'تأكد من تاريخ الصلاحية'),
+  ('adjustable-dumbbell-set',          'safqa', 470.00, 'https://safqa.com/example/dumbbell',      null),
+  ('kids-building-blocks-set',         'tajer', 165.00, 'https://tajer.com/example/kids-blocks',   null),
+  ('magnetic-car-phone-holder',        'safqa', 120.00, 'https://safqa.com/example/car-holder',    null)
+) as s(slug, platform, cost_price, supplier_url, supplier_note) on s.slug = p.slug
+on conflict (product_id) do nothing;
+
+-- ------------------------------------------------------------
+-- Sizes / options + stock (default "قياسي" for single-option items)
 -- ------------------------------------------------------------
 insert into public.product_sizes (product_id, size, stock)
 select p.id, s.size, s.stock
 from public.products p
 join (values
-  ('classic-medical-coat',    'XS', 3),
-  ('classic-medical-coat',    'S', 6),
-  ('classic-medical-coat',    'M', 10),
-  ('classic-medical-coat',    'L', 8),
-  ('classic-medical-coat',    'XL', 5),
-  ('classic-medical-coat',    'XXL', 2),
-  ('womens-medical-coat',     'S', 4),
-  ('womens-medical-coat',     'M', 7),
-  ('womens-medical-coat',     'L', 5),
-  ('womens-medical-coat',     'XL', 3),
-  ('mens-medical-scrub',      'S', 5),
-  ('mens-medical-scrub',      'M', 9),
-  ('mens-medical-scrub',      'L', 7),
-  ('mens-medical-scrub',      'XL', 4),
-  ('mens-medical-scrub',      'XXL', 2),
-  ('womens-medical-scrub',    'XS', 2),
-  ('womens-medical-scrub',    'S', 6),
-  ('womens-medical-scrub',    'M', 8),
-  ('womens-medical-scrub',    'L', 6),
-  ('womens-medical-scrub',    'XL', 3),
-  ('full-scrub-set',          'S', 4),
-  ('full-scrub-set',          'M', 8),
-  ('full-scrub-set',          'L', 6),
-  ('full-scrub-set',          'XL', 5),
-  ('full-scrub-set',          'XXL', 2),
-  ('medical-work-uniform',    'S', 3),
-  ('medical-work-uniform',    'M', 6),
-  ('medical-work-uniform',    'L', 6),
-  ('medical-work-uniform',    'XL', 4)
+  ('wireless-bluetooth-headphones-pro', 'قياسي', 100),
+  ('smart-sports-watch',                'قياسي', 100),
+  ('multifunction-kitchen-organizer',   'قياسي', 100),
+  ('waterproof-laptop-backpack',        'قياسي', 100),
+  ('skincare-routine-set',              'قياسي', 100),
+  ('adjustable-dumbbell-set',           'قياسي', 100),
+  ('kids-building-blocks-set',          'قياسي', 100),
+  ('magnetic-car-phone-holder',         'قياسي', 100)
 ) as s(slug, size, stock) on s.slug = p.slug
 on conflict (product_id, size) do nothing;
 
 -- ------------------------------------------------------------
--- Colors
+-- Colors (optional — examples for a couple of products)
 -- ------------------------------------------------------------
 insert into public.product_colors (product_id, name, hex)
 select p.id, col.name, col.hex
 from public.products p
 join (values
-  ('classic-medical-coat',    'أبيض',  '#FFFFFF'),
-  ('womens-medical-coat',     'أبيض',  '#FFFFFF'),
-  ('mens-medical-scrub',      'كحلي',  '#1F3A5F'),
-  ('mens-medical-scrub',      'أخضر',  '#2F9E77'),
-  ('mens-medical-scrub',      'أسود',  '#1A1A1A'),
-  ('womens-medical-scrub',    'وردي',  '#E8A0B4'),
-  ('womens-medical-scrub',    'بنفسجي', '#8B7BC7'),
-  ('womens-medical-scrub',    'كحلي',  '#1F3A5F'),
-  ('full-scrub-set',          'كحلي',  '#1F3A5F'),
-  ('full-scrub-set',          'أخضر',  '#2F9E77'),
-  ('full-scrub-set',          'سماوي', '#7FB3D5'),
-  ('medical-work-uniform',    'أبيض',  '#FFFFFF'),
-  ('medical-work-uniform',    'كحلي',  '#1F3A5F')
+  ('wireless-bluetooth-headphones-pro', 'أسود', '#1A1A1A'),
+  ('wireless-bluetooth-headphones-pro', 'أبيض', '#FFFFFF'),
+  ('smart-sports-watch',                'أسود', '#1A1A1A'),
+  ('smart-sports-watch',                'وردي', '#E8A0B4'),
+  ('waterproof-laptop-backpack',        'أسود', '#1A1A1A'),
+  ('waterproof-laptop-backpack',        'رمادي', '#9CA3AF')
 ) as col(slug, name, hex) on col.slug = p.slug
 on conflict (product_id, name) do nothing;

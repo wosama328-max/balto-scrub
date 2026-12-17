@@ -8,6 +8,7 @@ import { Price } from "@/components/ui/price";
 import { WishlistButton } from "@/components/products/wishlist-button";
 import { useToast } from "@/components/ui/toast";
 import { cartStore } from "@/lib/cart/store";
+import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { cn } from "@/lib/utils";
 import type { ProductSummary } from "@/lib/db/types";
 
@@ -48,6 +49,20 @@ export function ProductCard({
       quantity: 1,
       maxStock: selected.stock,
     });
+    trackAnalyticsEvent({
+      eventType: "add_to_cart",
+      productId: product.id,
+      productSlug: product.slug,
+      value: product.price,
+      metadata: {
+        productName: product.name,
+        slug: product.slug,
+        price: product.price,
+        quantity: 1,
+        size: selected.size,
+        color: null,
+      },
+    });
     toast({
       variant: "success",
       title: "تمت الإضافة إلى السلة",
@@ -56,11 +71,11 @@ export function ProductCard({
   }
 
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-card-hover">
+    <div className="group flex h-full flex-col overflow-hidden rounded-lg border border-line bg-white transition-shadow hover:shadow-card-hover">
       {/* Image */}
       <Link
         href={`/products/${product.slug}`}
-        className="relative block aspect-[4/5] overflow-hidden bg-surface"
+        className="relative block aspect-square overflow-hidden bg-surface"
         aria-label={product.name}
       >
         <WishlistButton
@@ -68,6 +83,7 @@ export function ProductCard({
           slug={product.slug}
           name={product.name}
           image={product.imageUrl}
+          price={product.price}
           floating
         />
         {product.imageUrl ? (
@@ -76,31 +92,31 @@ export function ProductCard({
             alt={product.name}
             fill
             priority={priority}
-            sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
+            sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1280px) 25vw, 20vw"
             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
           />
         ) : (
           <span className="absolute inset-0 grid place-items-center bg-surface p-6">
             <Image
-              src="/logo-official.jpg"
+              src="/bitora-logo.png"
               alt={product.name}
               width={96}
-              height={70}
+              height={96}
               priority={priority}
-              className="w-auto rounded-md opacity-80"
+              className="h-auto w-24 rounded-md object-contain opacity-80"
             />
           </span>
         )}
 
         {product.hasDiscount ? (
-          <span className="absolute top-3 start-3 rounded-md bg-brand px-2 py-1 text-xs font-bold text-ink">
+          <span className="absolute top-2 start-2 rounded-md bg-brand px-1.5 py-0.5 text-[10px] font-bold text-ink">
             خصم {product.discountPercent}%
           </span>
         ) : null}
 
         {!product.inStock ? (
           <span className="absolute inset-0 grid place-items-center bg-white/70">
-            <span className="rounded-lg border border-line bg-white px-4 py-1.5 text-sm font-semibold text-muted">
+            <span className="rounded-md border border-line bg-white px-3 py-1 text-xs font-semibold text-muted">
               نفدت الكمية
             </span>
           </span>
@@ -108,21 +124,21 @@ export function ProductCard({
       </Link>
 
       {/* Body */}
-      <div className="flex flex-1 flex-col gap-2 p-3.5 sm:p-4">
+      <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:p-3">
         <Link
           href={`/products/${product.slug}`}
-          className="line-clamp-1 font-semibold leading-6 text-ink transition-colors hover:text-brand-ink"
+          className="line-clamp-1 text-sm font-semibold leading-5 text-ink transition-colors hover:text-brand-ink"
         >
           {product.name}
         </Link>
 
-        <p className="line-clamp-1 text-xs text-muted">
+        <p className="line-clamp-1 text-[11px] leading-4 text-muted">
           {[product.category?.name, product.material]
             .filter(Boolean)
             .join(" · ")}
         </p>
 
-        <Price price={product.price} oldPrice={product.oldPrice} />
+        <Price price={product.price} oldPrice={product.oldPrice} size="sm" />
 
         {/* Colors hint — desktop only (kept compact on mobile) */}
         {product.colors.length > 0 ? (
@@ -133,7 +149,7 @@ export function ProductCard({
             {product.colors.slice(0, 5).map((color) => (
               <span
                 key={color.id}
-                className="size-4 rounded-full border border-line"
+                className="size-3.5 rounded-full border border-line"
                 style={{ backgroundColor: color.hex }}
                 title={color.name}
               />
@@ -146,50 +162,52 @@ export function ProductCard({
           </div>
         ) : null}
 
-        {/* Sizes — desktop only (choose size on the product page/mobile) */}
-        <div className="mt-1 hidden flex-wrap gap-1.5 sm:flex">
-          {product.sizes.slice(0, 6).map((s) => {
-            const isSelected = selectedSize === s.size;
-            const disabled = s.stock <= 0;
-            return (
-              <button
-                key={s.size}
-                type="button"
-                disabled={disabled}
-                onClick={() => setSelectedSize(s.size)}
-                aria-pressed={isSelected}
-                className={cn(
-                  "cursor-pointer rounded-md border px-2 py-1 text-xs font-semibold transition-colors",
-                  isSelected
-                    ? "border-brand-ink bg-brand-soft text-brand-ink"
-                    : "border-line text-ink/70 hover:border-brand-line hover:text-brand-ink",
-                  disabled &&
-                    "cursor-not-allowed border-line/60 text-muted/50 line-through hover:border-line/60"
-                )}
-              >
-                {s.size}
-              </button>
-            );
-          })}
-        </div>
+        {/* Sizes — hidden when the product has a single option */}
+        {product.sizes.length > 1 ? (
+          <div className="mt-1 hidden flex-wrap gap-1.5 sm:flex">
+            {product.sizes.slice(0, 6).map((s) => {
+              const isSelected = selectedSize === s.size;
+              const disabled = s.stock <= 0;
+              return (
+                <button
+                  key={s.size}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setSelectedSize(s.size)}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    "cursor-pointer rounded-md border px-1.5 py-0.5 text-[11px] font-semibold transition-colors",
+                    isSelected
+                      ? "border-brand-ink bg-brand-soft text-brand-ink"
+                      : "border-line text-ink/70 hover:border-brand-line hover:text-brand-ink",
+                    disabled &&
+                      "cursor-not-allowed border-line/60 text-muted/50 line-through hover:border-line/60"
+                  )}
+                >
+                  {s.size}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
         {/* Action */}
-        <div className="mt-auto pt-2">
+        <div className="mt-auto pt-1.5">
           {needsOptions ? (
             <Link
               href={`/products/${product.slug}`}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line bg-white text-sm font-bold text-ink transition-colors hover:border-brand-line hover:text-brand-ink"
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-line bg-white text-xs font-bold text-ink transition-colors hover:border-brand-line hover:text-brand-ink"
             >
-              اختر اللون والمقاس
+              اختر المواصفات
             </Link>
           ) : (
             <button
               type="button"
               onClick={handleAdd}
               disabled={!anyInStock}
-              className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand text-sm font-bold text-ink transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-brand text-xs font-bold text-ink transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <ShoppingCart className="size-4" aria-hidden />
+              <ShoppingCart className="size-3.5" aria-hidden />
               أضف للسلة
             </button>
           )}
@@ -208,7 +226,7 @@ export function ProductGrid({
   eagerCount?: number;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 xl:grid-cols-5">
       {products.map((product, index) => (
         <ProductCard
           key={product.id}

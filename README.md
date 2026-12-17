@@ -1,45 +1,66 @@
-# بالطو واسكراب — BALTO & SCRUB
+# bitora
 
-متجر إلكتروني متكامل متخصص في **الملابس الطبية** — بالطو أطباء، اسكراب، ويونيفورمات طبية. مبني بـ **Next.js 15 + TypeScript + Tailwind CSS v4 + Supabase + Resend**.
+متجر إلكتروني متكامل للدروب سيبنج (Dropshipping) يجمع منتجات مختارة بعناية من منصتي **تاجر** و**صفقة** — إلكترونيات، منزل ومطبخ، موضة، جمال وعناية، رياضة، مستلزمات أطفال ومتفرقات. مبني بـ **Next.js + TypeScript + Tailwind CSS v4 + Supabase + Resend + Telegram**.
 
-A production-ready e-commerce platform for an Egyptian medical-clothing brand: white, clean, professional Arabic RTL storefront, guest checkout with cash-on-delivery, atomic server-side order processing, and a full admin dashboard.
+A production-ready Arabic RTL dropshipping storefront: guest checkout with cash-on-delivery, atomic server-side order processing, admin-only sourcing/profit tracking, and Telegram + email order notifications.
 
 ---
 
 ## Features
 
 ### Storefront (Arabic, RTL, mobile-first, white & clean)
-- Medical-clothing focused landing page: hero, categories, best sellers, new arrivals, why-BALTO & SCRUB, CTA
-- Category browsing (البالطو الطبي / الاسكراب الطبي / الملابس الطبية / العروض)
-- Products listing with category filter chips + product details (gallery, colors, size selector, stock states, attributes: خامة/جنس/قصّة/استخدام)
-- Product cards with inline size selection and **أضف للسلة** (color-option products link to the product page)
+- General dropshipping landing page: hero, categories, best sellers, new arrivals, why-bitora, CTA
+- General categories seeded: الإلكترونيات، المنزل والمطبخ، الموضة، الجمال والعناية، الرياضة، مستلزمات الأطفال، أدوات ومتفرقات (+ العروض)
+- Products listing with category filter chips + product details (gallery, colors, options, stock states, attributes)
+- Single-option products (e.g. `قياسي`) skip the option picker and add directly to the cart
+- Product cards with inline option selection and **أضف للسلة**
 - Honest reviews section (empty state until real reviews exist — no fabricated content)
 - Persistent guest cart with color support (localStorage, cross-tab sync, no account required)
 - Checkout with Egyptian phone/governorate validation and a server-quoted order summary
-- Order success page with order number `BS-XXXXXX`
+- Order success page with new order numbers `BT-XXXXXX` (legacy `BS-XXXXXX` orders still trackable)
 - SEO: per-product metadata, canonical URLs, Open Graph, JSON-LD (Product + Organization), `sitemap.xml`, `robots.txt`
 
 ### Admin dashboard (`/admin`)
 - Supabase Auth login (rate-limited, server-side protected routes: middleware **and** layout guard)
-- Stats overview: total/new/preparing/shipped/delivered orders, total sales, 7-day sales chart, recent orders
-- Orders management: search / filter by status & date, pagination, order details, status updates
-- Products management: create / edit / delete, activate / deactivate, feature toggle, category, sizes + stock, colors (name + hex), material/gender/fit/usage attributes, **manual display order** (move up/down = storefront order)
-- Categories management: add / edit / delete / hide / reorder (product counts shown; deleting keeps products, just unassigned)
-- **Settings page** (`/admin/settings`):
-  - **Maintenance mode** — locks the storefront for visitors (clean branded maintenance page with your contact info) while you can still preview the store as an admin; new orders are rejected while active
-  - **Announcement bar** — optional green bar above the header
-  - **Contact info** — phone / WhatsApp / email / Facebook / Instagram (shown in the footer and maintenance page)
-  - **Shipping note** — configurable delivery text
-  - **Home sections manager** — toggle visibility and reorder every home section (hero, categories, best sellers, new arrivals, why-us, CTA)
+- Stats overview: orders by status, total sales, **total sourcing cost**, **net profit**, 7-day sales chart, recent orders
+- Orders management: search / filter, pagination, order details, status updates
+- **Sourcing & profit on every order**: each order item snapshots the supplier platform (تاجر / صفقة), real cost price, and supplier link at order time; order details show per-item cost/profit and total order profit
+- Products management:
+  - create / edit / delete, activate / deactivate, feature toggle, category, options + stock, colors, attributes
+  - **dropshipping sourcing fields**: supplier platform (`tajer` / `safqa`), real cost price, supplier URL (optional), supplier notes (optional)
+  - **automatic profit preview** in the product form: profit = selling price − cost price, margin % = profit ÷ selling price
+  - products list shows platform badge, cost, profit and margin %
+  - **manual display order** (move up/down = storefront order)
+- Categories management: add / edit / delete / hide / reorder
+- **Settings page** (`/admin/settings`): maintenance mode, announcement bar, contact info, shipping note, home sections manager, hero/offers images, **Meta Pixel ID**
 - Image management: upload (multi), delete, reorder — stored in Supabase Storage
+- **Product videos**: upload up to 3 videos per product (MP4/WebM, 50 MB each) and reorder/delete them
+- **Analytics dashboard** (`/admin/analytics`): visitors/sessions, pageviews, bounce rate, average visit & page duration, scroll depth, product views (unique visitors + time on product), cart/wishlist/checkout funnel, purchases + revenue, top products, traffic sources & campaigns (UTM / `fbclid` / `gclid`), devices/browsers/OS, top pages, event breakdown, and per-session details (`?days=7|14|30|90`)
+
+### Tracking & Meta ads
+- First-party analytics stored in Supabase: `site_visits` (session + attribution), `analytics_pageviews` (duration, scroll depth, resolved product) and `analytics_events` (view_content, add_to_cart, remove_from_cart, add_to_wishlist, remove_from_wishlist, search, initiate_checkout, submit_review, purchase)
+- Dwell time is visibility-aware (background tabs are not counted) and flushed with `sendBeacon` on navigation/unload; a heartbeat keeps session duration accurate
+- **Meta Pixel** (browser) — `PageView` on route change plus `ViewContent`, `AddToCart`, `AddToWishlist`, `Search`, `InitiateCheckout`, `Purchase` with shared `event_id`
+- **Meta Conversions API** (server) — same events with SHA-256 hashed user data and `_fbp`/`_fbc` cookies, so Pixel and CAPI deduplicate correctly; `Purchase` is sent only from the server (never from `/api/track`)
+- Tracking is always best-effort: a tracking/CAPI failure never blocks browsing, cart or checkout
+
+### Order notifications
+- **Email (Resend)** — branded bitora HTML notification to `ADMIN_EMAIL`.
+- **Telegram** — instant message via a bot (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`).
+- Both are **best-effort**: a notification failure is logged and never deletes/rolls back a saved order.
+
+### Dropshipping data privacy (important)
+- Real supplier cost, platform and supplier URL live in a separate `product_sourcing` table with **admin-only RLS** — the storefront (`anon`) can never read them.
+- The `create_order` RPC copies a snapshot into `order_items` (`cost_price`, `platform`, `supplier_url`) for historical profit reporting.
+- The RPC's response to the customer contains **no** cost/platform/supplier data.
 
 ### Security model (see `sql/` for the full picture)
 - **Price manipulation impossible** — the client sends only `product_id / size / color / quantity`; prices and totals are computed inside the `create_order` Postgres function.
 - **Overselling impossible** — `SELECT ... FOR UPDATE` row locks on `product_sizes` inside a single transaction.
-- **RLS everywhere** — anon can only read the catalog; orders/order_items have **no anon policies**; admin (authenticated) manages everything.
+- **RLS everywhere** — anon can only read the catalog; orders/order_items/sourcing have no anon access; admin (authenticated) manages everything.
 - **No service-role key in the app at all** — order creation runs through a validated `SECURITY DEFINER` RPC; admin writes run through the admin's own session.
-- Resend API key is server-only; email failure never rolls back a saved order.
-- In-memory rate limiting on order submission and admin login; honeypot field on checkout.
+- Resend API key and Telegram bot token are server-only; notification failures never roll back a saved order.
+- In-memory rate limiting on order submission, tracking and admin login; honeypot field on checkout.
 
 ---
 
@@ -47,19 +68,20 @@ A production-ready e-commerce platform for an Egyptian medical-clothing brand: w
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 15 (App Router, Server Actions, Server Components) |
+| Framework | Next.js (App Router, Server Actions, Server Components) |
 | Language | TypeScript (strict) |
-| Styling | Tailwind CSS v4 (brand tokens in `globals.css`: white base + logo green `#C8F000` accent) |
+| Styling | Tailwind CSS v4 (brand tokens in `globals.css`: white base + brand green `#C8F000` accent) |
 | Database / Auth / Storage | Supabase (Postgres RLS + Auth + Storage) |
 | Email | Resend (server-only) |
+| Telegram | Bot API via `fetch` (server-only) |
 | Validation | Zod (shared client/server schemas) |
 | Tests | Vitest |
 
 ## Brand system
 
-The green (`#C8F000`) was extracted programmatically from the official logo
-(`public/logo-official.jpg`). White dominates the UI; green is used only for
-CTAs, badges, selected states, and accents. Derived shades live in
+White dominates the UI; the brand green is used only for CTAs, badges,
+selected states, and accents. Logo files: `public/bitora-logo.png` and the
+favicon/app icon `src/app/icon.png`. Derived shades live in
 `src/app/globals.css` (`brand-strong`, `brand-soft`, `brand-ink`, `brand-line`).
 
 ---
@@ -67,27 +89,32 @@ CTAs, badges, selected states, and accents. Derived shades live in
 ## Project structure
 
 ```
-sql/                      # Database: schema, RLS, storage, functions, seed
+sql/                      # Database: schema, RLS, storage, functions, seed, dropshipping upgrade
 src/
-  actions/                # Server Actions (checkout, admin auth/products/orders)
+  actions/                # Server Actions (checkout, tracking, admin auth/products/orders)
   app/
     (store)/              # Public storefront (white header/footer layout)
       page.tsx            # Home
-      products/           # Listing (+ category/offers filters) + [slug] details
-      cart/ checkout/ order-success/
+      products/           # Listing (+ category/offers/search filters) + [slug] details
+      cart/ checkout/ order-success/ track/
     admin/
       login/              # Admin login
-      (dashboard)/        # Protected: dashboard, orders, products
+      (dashboard)/        # Protected: dashboard, orders, products, categories, coupons, reviews, analytics, settings
+    api/track/            # Analytics events + best-effort CAPI forwarding
     sitemap.ts robots.ts
   components/
     ui/                   # Design system: Button, Input, Badge, Modal, Toast, ...
     layout/ products/ cart/ checkout/ admin/ orders/
   lib/
     supabase/             # Server client + middleware session handling
-    db/                   # Query layer (products, categories, orders) + types
+    db/                   # Query layer (products, categories, orders, settings) + types
     validation/           # Zod schemas (checkout, product)
     cart/                 # localStorage cart store (product+size+color lines)
+    analytics/            # Client tracker (pageviews, dwell, scroll) + event helpers
+    meta/                 # Meta Pixel loader, shared event data, CAPI sender
     email/                # Resend sender + branded HTML template
+    telegram/             # Telegram bot order notification (server-only)
+    profit.ts             # calcProfit(price, costPrice) -> profit + margin %
     rate-limit.ts format.ts slugify.ts constants.ts
 tests/                    # Vitest unit tests
 docs/TESTING.md           # Full manual QA plan
@@ -112,8 +139,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR-ANON-PUBLIC-KEY
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 RESEND_API_KEY=re_xxxxxxxx
-RESEND_FROM_EMAIL="BALTO & SCRUB <orders@yourdomain.com>"
-ADMIN_EMAIL=admin@baltoscrub.com
+RESEND_FROM_EMAIL="bitora <orders@yourdomain.com>"
+ADMIN_EMAIL=admin@bitora.com
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
 ```
 
 > **Never** add `SUPABASE_SERVICE_ROLE_KEY` — the app is designed to work without it.
@@ -122,13 +151,18 @@ ADMIN_EMAIL=admin@baltoscrub.com
 
 In the Supabase dashboard → **SQL Editor**, run in order:
 
-1. `sql/01_schema.sql` — tables (incl. categories, product_colors, settings), indexes, RLS
+1. `sql/01_schema.sql` — tables (incl. `product_sourcing`, categories, product_colors, settings), indexes, RLS
 2. `sql/02_storage.sql` — `product-images` bucket + storage policies
-3. `sql/03_functions.sql` — `create_order` + `admin_dashboard_stats` RPCs
-4. `sql/04_seed.sql` — *(optional)* demo categories + medical products
-5. `sql/05_seed_real_images.sql` — *(optional)* real product photography (Unsplash URLs) for the demo products so you can see the store with real images
+3. `sql/03_functions.sql` — base `create_order` + `admin_dashboard_stats` RPCs
+4. `sql/04_seed.sql` — *(optional)* general categories + 8 dropshipping demo products with sourcing data (تاجر/صفقة)
+5. `sql/05_seed_real_images.sql` — *(optional)* Unsplash images for the demo products
 6. `sql/06_visits_and_admin_password.sql` — `site_visits` (dashboard visitor stats) + `admin_passwords` (password-gated maintenance toggle) + their RPCs
-7. `sql/07_features.sql` — coupons, product reviews, shipping fee / free-shipping threshold, and the new `create_order` overload (shipping + coupon)
+7. `sql/07_features.sql` — coupons, product reviews, shipping fee / free-shipping threshold, and the shipping+coupon `create_order` overload
+8. `sql/08_bitora_dropshipping.sql` — **required**: `product_sourcing` (admin-only RLS), `order_items` sourcing snapshot columns, general categories, 8-arg `create_order` with `BT-` order numbers + sourcing snapshot, `admin_dashboard_stats` with `total_cost`/`total_profit`, and `track_order` accepting `BT-` and legacy `BS-`
+9. `sql/09_product_videos.sql` — `product_videos` table + RLS (public read, admin write)
+10. `sql/10_analytics.sql` — **required for analytics/Meta**: `analytics_pageviews` + `analytics_events`, extra attribution/device columns on `site_visits`, and the `track_visit_start` / `track_visit_beat` / `track_pageview` / `track_analytics_event` / `admin_analytics_overview` / `admin_analytics_sessions` RPCs
+
+> **Upgrading an existing database?** All SQL files are idempotent. At minimum re-run `sql/08_bitora_dropshipping.sql` so the sourcing table, order snapshots, `BT-` numbering, profit stats and updated RPCs are active. Re-run `sql/01_schema.sql` too if you want the full schema updated for fresh installs.
 
 **Maintenance password:** the maintenance switch on `/admin/settings` asks
 for a password. You set it yourself in the SQL editor:
@@ -144,19 +178,10 @@ The table has no RLS policies — the app can only verify through the
 `verify_admin_password()` RPC (admin session required), never read the
 password directly.
 
-> **Already ran an earlier version of the schema?** All SQL files are
-> idempotent — simply re-run them in order from the top. Missing columns
-> (`products.category_id`, `material`, `gender`, `fit`, `usage_note`,
-> `products.sort_order`, `order_items.color`, `categories.image_url`) and
-> the `settings` table are added automatically. If old winter-clothing
-> demo products exist, delete them from the admin dashboard or use the
-> cleanup snippet at the top of `sql/04_seed.sql`.
-
 **About seed images:** `05_seed_real_images.sql` stores full `https://`
 URLs in `product_images.storage_path` — the app detects external URLs and
 uses them directly. Images you upload through the admin go to Supabase
-Storage as usual. Replace the seed images with your own photography when
-ready (delete them from the product edit page).
+Storage as usual.
 
 ### 4. Admin authentication (important!)
 
@@ -164,20 +189,58 @@ ready (delete them from the product edit page).
 2. **Authentication → Users → Add user** → create your admin account (email + password).
 3. Use those credentials at `/admin/login`.
 
-### 5. Product photography
+### 5. Adding dropshipping products & understanding profit
 
-Upload clean, consistently-lit product photos (white/light backgrounds, 4:5
-aspect works best) through `/admin/products/[id]/edit`. Until images exist,
-cards show the branded placeholder.
+From `/admin/products/new` or the edit page, every product requires:
 
-### 6. Resend
+- **منصة التوريد** — `تاجر` (`tajer`) or `صفقة` (`safqa`)
+- **سعر التكلفة الحقيقي** — what you pay the supplier
+- Optional: supplier URL, supplier notes
+
+The form calculates live:
+
+```
+الربح = سعر البيع − سعر التكلفة
+هامش الربح % = (الربح ÷ سعر البيع) × 100
+```
+
+All sourcing/profit data is visible **only** in the admin dashboard. In the
+storefront, products without multiple options use a single hidden option
+named `قياسي` so adding to cart works with the same stock/cart logic.
+
+### 6. Resend email notifications
 
 1. Create an API key at [resend.com](https://resend.com/api-keys) → `RESEND_API_KEY`.
 2. Verify your domain and set `RESEND_FROM_EMAIL`.
-   While testing you can use `BALTO & SCRUB <onboarding@resend.dev>`.
+   While testing you can use `bitora <onboarding@resend.dev>`.
 3. `ADMIN_EMAIL` receives the new-order notifications.
 
-### 7. Run
+### 7. Telegram notifications
+
+1. In Telegram, open **@BotFather** → `/newbot` → follow prompts → copy the bot token into `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot (or add it to an admin group and send a message there).
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the chat id from `"chat":{"id": ...}` (group ids are negative, e.g. `-1001234567890`) into `TELEGRAM_CHAT_ID`.
+4. Restart the dev/production server. New orders will now arrive as formatted Telegram messages in addition to email. If either env var is missing, Telegram is skipped silently.
+
+### 8. Meta Pixel + analytics
+
+1. Run `sql/10_analytics.sql` (or the matching migration) so the tracking tables and RPCs exist.
+2. Open `/admin/settings` and paste your **Meta Pixel ID** (digits only). This is stored in the public `settings` table on purpose — a Pixel ID is not a secret.
+3. In `.env.local` add the server-only CAPI variables and restart the server:
+
+   ```env
+   META_CAPI_ACCESS_TOKEN=EAAG...        # Events Manager → Settings → Conversions API
+   META_TEST_EVENT_CODE=TEST12345        # optional — shows events in the Test Events tab
+   META_API_VERSION=v23.0                # optional — defaults to v23.0
+   ```
+
+   `NEXT_PUBLIC_META_PIXEL_ID` is only a fallback for the Pixel ID when the admin setting is empty.
+4. Verify: open the site with `?utm_source=meta&utm_medium=paid_social&utm_campaign=test_launch&fbclid=test123`, browse a product, add to cart and open checkout. `/admin/analytics` should show the session with its source/campaign, page durations, product views and the funnel.
+5. `/admin/settings` shows whether the Pixel ID and CAPI token are configured — the token itself is never rendered or stored in the database.
+
+> The CAPI access token is **never** written to `settings` (that table is publicly readable); it lives only in the server environment.
+
+### 9. Run
 
 ```bash
 npm run dev        # http://localhost:3000
@@ -205,8 +268,11 @@ npm run dev        # http://localhost:3000
 3. Set the environment variables from `.env.example` in **Project → Settings → Environment Variables** (Production + Preview). Use the production `NEXT_PUBLIC_SITE_URL`.
 4. Deploy. `npm run build` runs automatically.
 5. Post-deploy checklist:
-   - Place a test order → verify it appears in `/admin/orders` and the Resend email arrives.
+   - Run `sql/08_bitora_dropshipping.sql`, `sql/09_product_videos.sql` and `sql/10_analytics.sql` (and the earlier SQL files for a fresh DB).
+   - Place a test order → verify it appears in `/admin/orders`, starts with `BT-`, and both the Resend email and Telegram message arrive.
+   - Verify sourcing cost/profit appears in `/admin/products`, `/admin/orders/[id]` and `/admin`.
    - Verify `https://your-domain/sitemap.xml` and `/robots.txt`.
+   - Visit the site with a `utm_*` / `fbclid` link, browse and add to cart, then check `/admin/analytics` shows the session and funnel; confirm events arrive in Meta Events Manager (Test Events while `META_TEST_EVENT_CODE` is set).
    - Supabase → Authentication → confirm public signup stays disabled.
 
 **Rate limiting note:** the built-in limiter is per-server-instance. For multi-instance deployments, swap `src/lib/rate-limit.ts` for a shared store such as Upstash Redis — the function signature is intentionally tiny.
@@ -216,13 +282,13 @@ npm run dev        # http://localhost:3000
 ## Known limitations / decisions
 
 - **No online payments** — cash on delivery only; payment integration can be added later.
-- **No customer accounts** — order status is communicated by phone.
+- **No customer accounts** — order status is communicated by phone/tracking.
 - Reviews: honest empty states only — wire a real review system before showing ratings.
-- Category management (create/edit categories) is done via SQL/seed; the admin form picks from existing categories.
 - Order-success page shows only the order number (never customer data).
 - In-memory rate limiting (see deployment note above).
+- Telegram notifications require server env vars; they are never stored in the public `settings` table.
 
 ## Testing
 
-- `npm run test` — unit tests (validation, order numbers, slug, formatting, rate limiter, cart logic incl. colors)
+- `npm run test` — unit tests (validation, order numbers, profit, Telegram message, email template, checkout/tracking actions, cart logic, rate limiter, analytics/Meta events, tracking endpoint, analytics dashboard)
 - `docs/TESTING.md` — the complete manual QA plan

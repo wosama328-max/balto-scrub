@@ -7,8 +7,6 @@ import type { StoreSettings } from "@/lib/db/settings";
 const QUICK_LINKS = [
   { href: "/", label: "الرئيسية" },
   { href: "/products", label: "المنتجات" },
-  { href: "/products?category=balto", label: "البالطو الطبي" },
-  { href: "/products?category=scrubs", label: "الاسكراب الطبي" },
   { href: "/products?discount=1", label: "العروض" },
   { href: "/track", label: "تتبع طلبك" },
 ];
@@ -21,16 +19,21 @@ export function Footer({ settings }: { settings: StoreSettings }) {
       <div className="container-page grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
         {/* Brand */}
         <div className="space-y-4">
-          <Image
-            src="/logo-official.jpg"
-            alt={`شعار ${SITE.name}`}
-            width={88}
-            height={64}
-            className="h-14 w-auto rounded-lg"
-          />
+          <div className="flex items-center gap-2.5">
+            <Image
+              src="/bitora-logo.png"
+              alt={`شعار ${SITE.name}`}
+              width={52}
+              height={52}
+              className="size-13 rounded-xl object-contain"
+            />
+            <span className="text-2xl font-extrabold tracking-tight text-ink">
+              {SITE.name}
+            </span>
+          </div>
           <p className="max-w-xs text-sm leading-7 text-muted">
-            {SITE.nameLatin} — متخصصون في الملابس الطبية: بالطو أطباء، اسكراب،
-            ويونيفورمات بخامات مريحة وجودة تناسب يوم العمل.
+            {SITE.nameLatin} — منتجات مختارة بعناية من الإلكترونيات والمنزل
+            والموضة والجمال وأكثر، بأسعار مناسبة وتوصيل لكل محافظات مصر.
           </p>
           {(settings.facebookUrl || settings.instagramUrl) && (
             <div className="flex items-center gap-2">
@@ -91,7 +94,7 @@ export function Footer({ settings }: { settings: StoreSettings }) {
             </li>
             <li className="flex items-center gap-2.5 text-sm text-muted">
               <RotateCcw className="size-4 shrink-0 text-brand-ink" aria-hidden />
-              استبدال المقاس خلال 14 يومًا
+              استبدال أو استرجاع خلال 14 يومًا
             </li>
           </ul>
         </div>

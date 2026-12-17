@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Activity,
   ExternalLink,
   LayoutDashboard,
   LayoutList,
@@ -24,6 +25,7 @@ import { SITE } from "@/lib/constants";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "لوحة التحكم", icon: LayoutDashboard, exact: true },
+  { href: "/admin/analytics", label: "التحليلات", icon: Activity, exact: false },
   { href: "/admin/orders", label: "الطلبات", icon: ReceiptText, exact: false, badge: true },
   { href: "/admin/products", label: "المنتجات", icon: Package, exact: false },
   { href: "/admin/categories", label: "التصنيفات", icon: LayoutList, exact: false },
@@ -53,14 +55,14 @@ export function AdminSidebar({ userEmail }: { userEmail: string }) {
       {/* Brand */}
       <div className="flex items-center gap-3 border-b border-line px-5 py-5">
         <Image
-          src="/logo-official.jpg"
+          src="/bitora-logo.png"
           alt={SITE.name}
           width={36}
-          height={26}
-          className="h-9 w-auto rounded-md object-cover"
+          height={36}
+          className="size-9 rounded-md object-contain"
         />
         <div>
-          <p className="font-bold leading-5 text-ink">بالطو واسكراب</p>
+          <p className="font-bold leading-5 text-ink">{SITE.name}</p>
           <p className="text-[11px] text-muted">لوحة التحكم</p>
         </div>
       </div>
@@ -135,11 +137,11 @@ export function AdminSidebar({ userEmail }: { userEmail: string }) {
       <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-line bg-white px-4 lg:hidden">
         <div className="flex items-center gap-2.5">
           <Image
-            src="/logo-official.jpg"
+            src="/bitora-logo.png"
             alt={SITE.name}
             width={32}
-            height={23}
-            className="h-8 w-auto rounded object-cover"
+            height={32}
+            className="size-8 rounded object-contain"
           />
           <span className="text-sm font-bold">لوحة التحكم</span>
         </div>

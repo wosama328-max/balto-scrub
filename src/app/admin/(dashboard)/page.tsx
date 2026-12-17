@@ -139,6 +139,16 @@ export default async function AdminDashboardPage() {
           value={formatPrice(stats.totalSales)}
         />
         <StatCard
+          icon={Banknote}
+          label="إجمالي التكلفة"
+          value={formatPrice(stats.totalCost)}
+        />
+        <StatCard
+          icon={Banknote}
+          label="صافي الأرباح"
+          value={formatPrice(stats.totalProfit)}
+        />
+        <StatCard
           icon={Users}
           label="عدد زوار الموقع"
           value={visitStats ? formatNumber(visitStats.uniqueVisitors) : "—"}

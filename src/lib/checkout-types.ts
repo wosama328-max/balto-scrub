@@ -44,7 +44,7 @@ export type CouponValidationResult =
   | { ok: false; error: string };
 
 export type CreateOrderResult =
-  | { ok: true; orderNumber: string; total: number }
+  | { ok: true; orderNumber: string; total: number; metaEventId: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export type AdminLoginState = { error?: string };
@@ -58,12 +58,17 @@ export type ProductFormState = {
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
+/** Signed direct upload ticket for a new product video. */
+export type PrepareProductVideoResult =
+  | { ok: true; path: string; token: string }
+  | { ok: false; error: string };
+
 export type SettingsFormState = {
   status: "idle" | "error" | "success";
   message?: string;
   fieldErrors?: Record<string, string>;
-  /** Saved hero image URL — echoed back so the form stays in sync. */
-  heroImage?: string | null;
+  /** Saved banner images — echoed back so the form stays in sync. */
+  bannerImages?: string[];
   /** Saved offers-card image URL — echoed back so the form stays in sync. */
   offersImage?: string | null;
 };

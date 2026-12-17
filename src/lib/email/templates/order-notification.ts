@@ -1,8 +1,7 @@
 /**
- * بالطو واسكراب / BALTO & SCRUB email templates — plain functions
- * returning HTML strings with inline styles (required for email
- * clients). Kept dependency-free so adding a customer-confirmation
- * template later is trivial.
+ * bitora email templates — plain functions returning HTML strings with
+ * inline styles (required for email clients). Kept dependency-free so
+ * adding a customer-confirmation template later is trivial.
  *
  * Brand: white background, brand green (#C8F000) accents, dark text.
  */
@@ -25,6 +24,8 @@ export type OrderNotificationData = {
     subtotal: number;
   }[];
   subtotal: number;
+  shippingFee?: number;
+  discount?: number;
   total: number;
 };
 
@@ -54,7 +55,7 @@ const LINE = "#E5E7EB";
 export function renderOrderNotificationEmail(
   data: OrderNotificationData
 ): { subject: string; html: string } {
-  const subject = `طلب جديد ${escapeHtml(data.orderNumber)} — بالطو واسكراب`;
+  const subject = `طلب جديد ${escapeHtml(data.orderNumber)} — bitora`;
 
   const rows = data.items
     .map(
@@ -77,7 +78,7 @@ export function renderOrderNotificationEmail(
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
 <body style="margin:0;padding:0;background-color:#FFFFFF;font-family:'Segoe UI',Tahoma,Arial,sans-serif;">
-  <div style="display:none;max-height:0;overflow:hidden;">لديك طلب جديد على متجر بالطو واسكراب</div>
+  <div style="display:none;max-height:0;overflow:hidden;">لديك طلب جديد على متجر bitora</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F7F8F6;padding:32px 16px;">
     <tr>
       <td align="center">
@@ -86,8 +87,8 @@ export function renderOrderNotificationEmail(
           <!-- Header -->
           <tr>
             <td style="padding:26px 32px;background-color:${BRAND};border-bottom:3px solid ${BRAND_INK};text-align:center;">
-              <div style="font-size:24px;font-weight:800;color:${INK};">بالطو واسكراب</div>
-              <div style="margin-top:4px;font-size:11px;font-weight:700;color:#3D4708;letter-spacing:2px;">BALTO &amp; SCRUB</div>
+              <div style="font-size:24px;font-weight:800;color:${INK};">bitora</div>
+              <div style="margin-top:4px;font-size:11px;font-weight:700;color:#3D4708;letter-spacing:2px;">BITORA STORE</div>
               <div style="margin-top:12px;display:inline-block;background-color:${INK};color:${BRAND};font-size:12px;font-weight:800;padding:6px 16px;border-radius:999px;">طلب جديد</div>
               <div style="margin-top:10px;color:${INK};font-size:19px;font-weight:800;direction:ltr;">${escapeHtml(data.orderNumber)}</div>
             </td>
@@ -155,6 +156,22 @@ export function renderOrderNotificationEmail(
                   <td style="padding:13px 16px;color:${MUTED};font-size:14px;">المجموع الفرعي</td>
                   <td style="padding:13px 16px;color:${INK};font-size:14px;text-align:left;">${money(data.subtotal)}</td>
                 </tr>
+                ${
+                  typeof data.shippingFee === "number"
+                    ? `<tr>
+                  <td style="padding:0 16px 13px;color:${MUTED};font-size:14px;">الشحن</td>
+                  <td style="padding:0 16px 13px;color:${INK};font-size:14px;text-align:left;">${data.shippingFee > 0 ? money(data.shippingFee) : "مجاني"}</td>
+                </tr>`
+                    : ""
+                }
+                ${
+                  typeof data.discount === "number" && data.discount > 0
+                    ? `<tr>
+                  <td style="padding:0 16px 13px;color:${MUTED};font-size:14px;">الخصم</td>
+                  <td style="padding:0 16px 13px;color:${INK};font-size:14px;text-align:left;">-${money(data.discount)}</td>
+                </tr>`
+                    : ""
+                }
                 <tr>
                   <td style="padding:0 16px 13px;color:${MUTED};font-size:14px;">طريقة الدفع</td>
                   <td style="padding:0 16px 13px;color:${INK};font-size:14px;text-align:left;">الدفع عند الاستلام</td>
@@ -170,8 +187,8 @@ export function renderOrderNotificationEmail(
           <!-- Footer -->
           <tr>
             <td style="padding:18px 32px;border-top:1px solid ${LINE};text-align:center;color:${MUTED};font-size:12px;line-height:1.8;">
-              هذه الرسالة تلقائية من متجر بالطو واسكراب — يتم الدفع عند الاستلام.<br />
-              BALTO &amp; SCRUB · Medical Clothing
+              هذه الرسالة تلقائية من متجر bitora — يتم الدفع عند الاستلام.<br />
+              BITORA · Online Shopping
             </td>
           </tr>
         </table>

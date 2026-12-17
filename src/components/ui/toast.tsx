@@ -29,7 +29,12 @@ type ToastContextValue = {
   }) => void;
 };
 
-const ToastContext = createContext<ToastContextValue | null>(null);
+// Safe no-op fallback: a component using useToast can still be evaluated
+// during server rendering / recovery even if the client provider subtree
+// is not mounted yet. The real provider (root layout) supplies `toast`.
+const ToastContext = createContext<ToastContextValue>({
+  toast: () => {},
+});
 
 const VARIANT_STYLES: Record<ToastVariant, string> = {
   success: "border-success/30 text-ink",
@@ -107,9 +112,5 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function useToast(): ToastContextValue {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    throw new Error("useToast must be used within <ToastProvider>");
-  }
-  return ctx;
+  return useContext(ToastContext);
 }

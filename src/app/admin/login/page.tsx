@@ -24,14 +24,14 @@ export default async function AdminLoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <Image
-            src="/logo-official.jpg"
+            src="/bitora-logo.png"
             alt={`شعار ${SITE.name}`}
             width={64}
-            height={47}
-            className="h-14 w-auto rounded-lg"
+            height={64}
+            className="size-16 rounded-lg object-contain"
             priority
           />
-          <h1 className="mt-5 text-2xl font-bold">لوحة تحكم بالطو واسكراب</h1>
+          <h1 className="mt-5 text-2xl font-bold">لوحة تحكم {SITE.name}</h1>
           <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">
             <ShieldCheck className="size-4 text-brand-ink" aria-hidden />
             منطقة خاصة بالمشرفين فقط

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Price } from "@/components/ui/price";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWishlist, wishlistStore } from "@/lib/wishlist/store";
+import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { getWishlistProductsAction } from "@/actions/wishlist";
 import type { ProductSummary } from "@/lib/db/types";
 
@@ -141,7 +142,19 @@ export function WishlistView() {
                   variant="secondary"
                   className="h-9 flex-1"
                   onClick={() => {
-                    if (saved) wishlistStore.removeItem(product.id);
+                    if (!saved) return;
+                    wishlistStore.removeItem(product.id);
+                    trackAnalyticsEvent({
+                      eventType: "remove_from_wishlist",
+                      productId: product.id,
+                      productSlug: product.slug,
+                      value: product.price,
+                      metadata: {
+                        productName: product.name,
+                        slug: product.slug,
+                        price: product.price,
+                      },
+                    });
                   }}
                 >
                   <Trash2 className="size-4" aria-hidden />

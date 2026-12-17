@@ -40,7 +40,7 @@ export function AdminLoginForm() {
         className="text-left"
         required
         autoComplete="email"
-        placeholder="admin@baltoscrub.com"
+        placeholder="admin@bitora.com"
       />
 
       <div className="relative">

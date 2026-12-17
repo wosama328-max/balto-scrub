@@ -1,10 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, MapPin, Phone, StickyNote, User } from "lucide-react";
+import {
+  ArrowRight,
+  ExternalLink,
+  MapPin,
+  Phone,
+  StickyNote,
+  User,
+} from "lucide-react";
 import { getOrderById, orderItemImageUrl } from "@/lib/db/orders";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { OrderStatusSelect } from "@/components/admin/order-status-select";
+import { PlatformBadge } from "@/components/admin/platform-badge";
 import { formatDateTime, formatPrice } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +30,13 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
   if (!result) notFound();
 
   const { order, items } = result;
+
+  const itemsRevenue = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const itemsCost = items.reduce(
+    (sum, item) => sum + (item.cost_price ?? 0) * item.quantity,
+    0
+  );
+  const itemsProfit = Math.round((itemsRevenue - itemsCost) * 100) / 100;
 
   return (
     <div className="space-y-6">
@@ -73,11 +88,11 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                       />
                     ) : (
                       <Image
-                        src="/logo-official.jpg"
+                        src="/bitora-logo.png"
                         alt={item.product_name}
-                        width={32}
-                        height={23}
-                        className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                        width={48}
+                        height={48}
+                        className="absolute inset-0 m-auto rounded object-contain opacity-80"
                       />
                     )}
                   </div>
@@ -113,6 +128,42 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                       <span className="mx-2 text-line">|</span>
                       {formatPrice(item.unit_price)} × {item.quantity}
                     </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                      <PlatformBadge platform={item.platform} />
+                      {typeof item.cost_price === "number" ? (
+                        <>
+                          <span className="text-muted">
+                            التكلفة: {formatPrice(item.cost_price)} ×{" "}
+                            {item.quantity} ={" "}
+                            {formatPrice(
+                              Math.round(item.cost_price * item.quantity * 100) /
+                                100
+                            )}
+                          </span>
+                          <span className="font-bold text-success">
+                            الربح:{" "}
+                            {formatPrice(
+                              Math.round(
+                                (item.subtotal -
+                                  item.cost_price * item.quantity) *
+                                  100
+                              ) / 100
+                            )}
+                          </span>
+                        </>
+                      ) : null}
+                      {item.supplier_url ? (
+                        <a
+                          href={item.supplier_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-brand-ink hover:underline"
+                        >
+                          <ExternalLink className="size-3" aria-hidden />
+                          رابط المورد
+                        </a>
+                      ) : null}
+                    </div>
                   </div>
 
                   <p className="shrink-0 text-sm font-bold tabular-nums text-brand-ink">
@@ -127,6 +178,24 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                 <span className="text-muted">المجموع الفرعي</span>
                 <span className="font-semibold tabular-nums">
                   {formatPrice(order.subtotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">تكلفة المنتجات (للمورد)</span>
+                <span className="font-semibold tabular-nums text-muted">
+                  {formatPrice(itemsCost)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">صافي ربح الطلب</span>
+                <span
+                  className={
+                    itemsProfit < 0
+                      ? "font-bold tabular-nums text-danger"
+                      : "font-bold tabular-nums text-success"
+                  }
+                >
+                  {formatPrice(itemsProfit)}
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">

@@ -16,11 +16,12 @@ const VALID_SETTINGS = {
   facebookUrl: null,
   instagramUrl: null,
   shippingNote: "شحن لكل محافظات مصر خلال 2-5 أيام عمل",
-  heroImage: null,
+  bannerImages: [],
   homeCategoriesCount: "all",
   homeSections: DEFAULT_HOME_SECTIONS,
   offersEnabled: true,
   offersImage: null,
+  metaPixelId: null,
 };
 
 describe("settings schema", () => {
@@ -110,19 +111,49 @@ describe("settings schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts a hero image URL", () => {
+  it("accepts valid banner image URLs", () => {
     const result = settingsSchema.safeParse({
       ...VALID_SETTINGS,
-      heroImage:
-        "https://example.supabase.co/storage/v1/object/public/product-images/settings/hero/123.webp",
+      bannerImages: [
+        "https://example.supabase.co/storage/v1/object/public/product-images/settings/banners/a.webp",
+        "https://example.supabase.co/storage/v1/object/public/product-images/settings/banners/b.webp",
+      ],
     });
     expect(result.success).toBe(true);
   });
 
-  it("rejects an invalid hero image URL", () => {
+  it("rejects an invalid banner image URL", () => {
     const result = settingsSchema.safeParse({
       ...VALID_SETTINGS,
-      heroImage: "not-a-url",
+      bannerImages: ["not-a-url"],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects more than 12 banner images", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      bannerImages: Array.from(
+        { length: 13 },
+        (_, i) => `https://example.com/banner-${i}.webp`
+      ),
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts an offers image URL", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      offersImage:
+        "https://example.supabase.co/storage/v1/object/public/product-images/settings/offers/123.webp",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects an invalid offers image URL", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      offersImage: "not-a-url",
     });
     expect(result.success).toBe(false);
   });
@@ -142,6 +173,25 @@ describe("settings schema", () => {
       homeCategoriesCount: "0",
     });
     expect(result.success).toBe(false);
+  });
+
+  it("accepts a valid numeric Meta Pixel ID", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      metaPixelId: "123456789012345",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.metaPixelId).toBe("123456789012345");
+  });
+
+  it("rejects a non-numeric or too-short Meta Pixel ID", () => {
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS, metaPixelId: "abc123456789" })
+        .success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS, metaPixelId: "12345" }).success
+    ).toBe(false);
   });
 });
 

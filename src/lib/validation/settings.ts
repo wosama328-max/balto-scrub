@@ -21,13 +21,15 @@ const optionalPhone = z
   .max(20, "الرقم طويل جدًا")
   .nullable();
 
-/** Hero image: full public URL (Supabase Storage) or null. */
-const optionalImageUrl = z
+/** Full public image URL (Supabase Storage or external). */
+const imageUrl = z
   .string()
   .trim()
   .url("رابط الصورة غير صحيح")
-  .max(500, "رابط الصورة طويل جدًا")
-  .nullable();
+  .max(500, "رابط الصورة طويل جدًا");
+
+/** Offers card image: full public URL (Supabase Storage) or null. */
+const optionalImageUrl = imageUrl.nullable();
 
 /** "all" shows every active category; otherwise a cap between 1 and 20. */
 const homeCategoriesCount = z.union([
@@ -62,10 +64,18 @@ export const settingsSchema = z
       .trim()
       .min(2, "أدخل ملاحظة الشحن")
       .max(120, "ملاحظة الشحن طويلة جدًا"),
-    heroImage: optionalImageUrl,
+    bannerImages: z
+      .array(imageUrl)
+      .max(12, "الحد الأقصى 12 صورة للبانر"),
     homeCategoriesCount,
     offersEnabled: z.boolean(),
     offersImage: optionalImageUrl,
+    metaPixelId: z
+      .string()
+      .trim()
+      .regex(/^\d{10,20}$/, "Meta Pixel ID يجب أن يكون أرقامًا فقط (10 إلى 20 رقمًا)")
+      .nullable()
+      .optional(),
     homeSections: z
       .array(
         z.object({

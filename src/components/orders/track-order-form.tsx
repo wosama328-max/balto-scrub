@@ -61,7 +61,7 @@ export function TrackOrderForm({
           value={orderNumber}
           onChange={(e) => setOrderNumber(e.target.value)}
           error={fieldErrors.orderNumber}
-          placeholder="BS-100001"
+          placeholder="BT-100001"
           autoComplete="off"
           required
         />
@@ -86,7 +86,7 @@ export function TrackOrderForm({
         </Button>
 
         <p className="text-center text-xs leading-6 text-muted">
-          رقم الطلب تجده في صفحة تأكيد الطلب بعد الشراء — مثال: BS-100001
+          رقم الطلب تجده في صفحة تأكيد الطلب بعد الشراء — مثال: BT-100001 (الطلبات القديمة تبدأ بـ BS-)
         </p>
       </form>
 

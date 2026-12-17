@@ -1,5 +1,5 @@
 /**
- * بالطو واسكراب cart store — dependency-free, localStorage-persisted,
+ * bitora cart store — dependency-free, localStorage-persisted,
  * cross-tab sync. Lines are keyed by product + size + color.
  *
  * Prices kept here are for DISPLAY ONLY. The server always re-quotes

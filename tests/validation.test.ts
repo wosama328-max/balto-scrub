@@ -30,15 +30,18 @@ describe("Egyptian phone validation", () => {
 });
 
 describe("order number pattern", () => {
-  it("accepts BS- order numbers", () => {
+  it("accepts BT- (new) and BS- (legacy) order numbers", () => {
+    expect(ORDER_NUMBER_PATTERN.test("BT-100001")).toBe(true);
+    expect(ORDER_NUMBER_PATTERN.test("BT-999999")).toBe(true);
     expect(ORDER_NUMBER_PATTERN.test("BS-100001")).toBe(true);
     expect(ORDER_NUMBER_PATTERN.test("BS-999999")).toBe(true);
   });
 
   it("rejects other prefixes and malformed numbers", () => {
     expect(ORDER_NUMBER_PATTERN.test("BZ-100001")).toBe(false);
+    expect(ORDER_NUMBER_PATTERN.test("BT-10001")).toBe(false);
+    expect(ORDER_NUMBER_PATTERN.test("BT-ABCDEF")).toBe(false);
     expect(ORDER_NUMBER_PATTERN.test("BS-10001")).toBe(false);
-    expect(ORDER_NUMBER_PATTERN.test("BS-ABCDEF")).toBe(false);
     expect(ORDER_NUMBER_PATTERN.test("")).toBe(false);
   });
 });
@@ -197,15 +200,19 @@ describe("create order schema", () => {
 describe("product form schema", () => {
   const CATEGORY_ID = "a1b2c3d4-e5f6-4a5b-8c9d-0e1f2a3b4c5d";
   const VALID_PRODUCT = {
-    name: "بالطو طبي كلاسيك",
-    slug: "classic-medical-coat",
+    name: "سماعة بلوتوث لاسلكية",
+    slug: "wireless-bluetooth-headphones",
     description: "وصف تجريبي",
     categoryId: CATEGORY_ID,
-    material: "قطن / بوليستر",
-    gender: "يونيسكس",
-    fit: "Regular",
-    usageNote: "مستشفيات",
+    material: "بلاستيك",
+    gender: "للجميع",
+    fit: "عصري",
+    usageNote: "الاستخدام اليومي",
     price: 850,
+    platform: "tajer",
+    costPrice: 450,
+    supplierUrl: "https://example.com/product/123",
+    supplierNote: "شحن خلال 48 ساعة",
     oldPrice: null as number | null,
     isActive: true,
     featured: false,
@@ -279,6 +286,69 @@ describe("product form schema", () => {
       slug: "Invalid Slug!!",
     });
     expect(result.success).toBe(false);
+  });
+
+  it("rejects a missing or unknown sourcing platform", () => {
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "" }).success
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "amazon" })
+        .success
+    ).toBe(false);
+  });
+
+  it("accepts both dropshipping platforms", () => {
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "tajer" })
+        .success
+    ).toBe(true);
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "safqa" })
+        .success
+    ).toBe(true);
+  });
+
+  it("rejects a negative or missing cost price", () => {
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, costPrice: -1 }).success
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, costPrice: "" }).success
+    ).toBe(false);
+  });
+
+  it("accepts a zero cost price (free sample/gift)", () => {
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, costPrice: 0 }).success
+    ).toBe(true);
+  });
+
+  it("rejects a supplier URL without http/https", () => {
+    expect(
+      productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        supplierUrl: "javascript:alert(1)",
+      }).success
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({ ...VALID_PRODUCT, supplierUrl: "" }).success
+    ).toBe(true);
+  });
+
+  it("accepts explicit sourcing data from FormData strings", () => {
+    const result = productFormSchema.safeParse({
+      ...VALID_PRODUCT,
+      platform: "safqa",
+      costPrice: "320.5",
+      supplierUrl: "",
+      supplierNote: "",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.platform).toBe("safqa");
+      expect(result.data.costPrice).toBe(320.5);
+    }
   });
 
   it("defaults colors to an empty array when omitted", () => {

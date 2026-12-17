@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { MaintenanceView } from "@/components/layout/maintenance-view";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
-import { VisitTracker } from "@/components/analytics/visit-tracker";
+import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
+import { MetaPixel } from "@/components/analytics/meta-pixel";
 import { getStoreSettings } from "@/lib/db/settings";
+import { normalizeMetaPixelId } from "@/lib/meta/events";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +54,14 @@ export default async function StoreLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <VisitTracker />
+      <Suspense fallback={null}>
+        <MetaPixel
+          pixelId={normalizeMetaPixelId(
+            settings.metaPixelId ?? process.env.NEXT_PUBLIC_META_PIXEL_ID
+          )}
+        />
+        <AnalyticsTracker />
+      </Suspense>
       {settings.announcement ? (
         <AnnouncementBar text={settings.announcement} />
       ) : null}

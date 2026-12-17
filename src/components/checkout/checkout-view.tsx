@@ -16,6 +16,12 @@ import {
   validateCouponAction,
 } from "@/actions/checkout";
 import { cartStore, useCart } from "@/lib/cart/store";
+import {
+  ensureAnalyticsSession,
+  getStoredAttribution,
+  trackAnalyticsEvent,
+} from "@/lib/analytics/client";
+import { trackMeta } from "@/lib/meta/pixel";
 import { checkoutCustomerSchema } from "@/lib/validation/checkout";
 import { GOVERNORATES, MAX_QTY_PER_LINE } from "@/lib/constants";
 import { formatNumber, formatPrice } from "@/lib/format";
@@ -57,6 +63,30 @@ export function CheckoutView() {
   const [couponChecking, setCouponChecking] = useState(false);
   const [, startNavigation] = useTransition();
   const submittedRef = useRef(false);
+
+  // initiate_checkout — once per checkout visit when the quote loads.
+  const initiateTrackedRef = useRef(false);
+  useEffect(() => {
+    if (initiateTrackedRef.current || !quote) return;
+    const availableLines = quote.lines.filter((line) => line.available);
+    if (availableLines.length === 0) return;
+    initiateTrackedRef.current = true;
+
+    trackAnalyticsEvent({
+      eventType: "initiate_checkout",
+      path: "/checkout",
+      value: Math.max(0, quote.total - (appliedCoupon?.discount ?? 0)),
+      metadata: {
+        numItems: availableLines.reduce((sum, line) => sum + line.quantity, 0),
+        contents: availableLines.map((line) => ({
+          id: line.productId,
+          quantity: line.quantity,
+          item_price: line.price,
+        })),
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quote]);
 
   // Fetch server-authoritative prices/stock for the checkout summary.
   useEffect(() => {
@@ -167,6 +197,9 @@ export function CheckoutView() {
     submittedRef.current = true;
     setIsSubmitting(true);
 
+    const session = ensureAnalyticsSession();
+    const attribution = getStoredAttribution();
+
     try {
       const result = await createOrderAction({
         ...parsed.data,
@@ -184,10 +217,37 @@ export function CheckoutView() {
             color: l.color,
             quantity: l.quantity,
           })),
+        analytics: {
+          ...(session
+            ? { visitId: session.visitId, visitorId: session.visitorId }
+            : {}),
+          ...(attribution?.fbclid ? { fbclid: attribution.fbclid } : {}),
+        },
       });
 
       if (result.ok) {
+        const contents = quote.lines
+          .filter((l) => l.available)
+          .map((l) => ({
+            id: l.productId,
+            quantity: l.quantity,
+            item_price: l.price,
+          }));
+
         cartStore.clear();
+        trackMeta(
+          "Purchase",
+          {
+            value: result.total,
+            currency: "EGP",
+            content_ids: contents.map((item) => item.id),
+            contents,
+            content_type: "product",
+            num_items: contents.reduce((sum, item) => sum + item.quantity, 0),
+            order_id: result.orderNumber,
+          },
+          result.metaEventId
+        );
         toast({
           variant: "success",
           title: "تم تأكيد طلبك بنجاح",
@@ -350,11 +410,11 @@ export function CheckoutView() {
                       />
                     ) : (
                       <Image
-                        src="/logo-official.jpg"
+                        src="/bitora-logo.png"
                         alt={line.name}
-                        width={32}
-                        height={23}
-                        className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                        width={40}
+                        height={40}
+                        className="absolute inset-0 m-auto rounded object-contain opacity-80"
                       />
                     )}
                   </div>
@@ -363,8 +423,9 @@ export function CheckoutView() {
                       {line.name || "منتج غير متوفر"}
                     </p>
                     <p className="mt-0.5 text-xs text-muted">
-                      مقاس {line.size}
-                      {line.color ? ` — ${line.color}` : ""} — ×
+                      {line.size !== "قياسي" ? `مقاس ${line.size}` : ""}
+                      {line.size !== "قياسي" && line.color ? " — " : ""}
+                      {line.color ? line.color : ""} — ×
                       {formatNumber(line.quantity)}
                     </p>
                     {line.available ? (

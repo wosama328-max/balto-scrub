@@ -124,6 +124,12 @@ export async function getOrderById(
     quantity: Number(row.quantity),
     unit_price: toNumber(row.unit_price),
     subtotal: toNumber(row.subtotal),
+    cost_price:
+      row.cost_price === null || row.cost_price === undefined
+        ? undefined
+        : toNumber(row.cost_price as number | string),
+    platform: (row.platform as OrderItemRow["platform"]) ?? null,
+    supplier_url: (row.supplier_url as string | null) ?? null,
   }));
 
   return { order: mapOrder(order as Record<string, unknown>), items: mappedItems };
@@ -155,6 +161,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     deliveredOrders: toNumber(raw.delivered_orders as number),
     cancelledOrders: toNumber(raw.cancelled_orders as number),
     totalSales: toNumber(raw.total_sales as number),
+    totalCost: toNumber(raw.total_cost as number),
+    totalProfit: toNumber(raw.total_profit as number),
     recentOrders: recent.map((r) => {
       const row = r as Record<string, unknown>;
       return {

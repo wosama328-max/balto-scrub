@@ -25,10 +25,12 @@ describe("getStoreSettings", () => {
     const settings = await read([]);
     expect(settings.maintenanceMode).toBe(false);
     expect(settings.maintenanceMessage).toContain("تحديث المتجر");
-    expect(settings.homeSections.map((s) => s.id)).toContain("hero");
+    expect(settings.homeSections.map((s) => s.id)[0]).toBe("hero");
+    expect(settings.homeSections.map((s) => s.id)).toContain("best_sellers");
+    expect(settings.homeSections).toHaveLength(6);
+    expect(settings.bannerImages.length).toBeGreaterThan(0);
     expect(settings.offersEnabled).toBe(true);
     expect(settings.offersImage).toBeNull();
-    expect(settings.heroImage).toBeNull();
     expect(settings.homeCategoriesCount).toBe("all");
   });
 
@@ -44,7 +46,7 @@ describe("getStoreSettings", () => {
       { key: "maintenance_message", value: "رجعة قريب" },
       { key: "store_phone", value: "01012345678" },
       { key: "whatsapp", value: "" }, // empty string = unset
-      { key: "hero_image", value: "https://x.supabase.co/storage/v1/object/public/product-images/settings/hero/a.jpg" },
+      { key: "banner_images", value: ["https://x.test/b1.jpg", "", 42, "https://x.test/b2.jpg"] },
       { key: "home_categories_count", value: 8 },
       { key: "offers_enabled", value: false },
       { key: "offers_image", value: "https://x.supabase.co/storage/v1/object/public/product-images/settings/offers/b.jpg" },
@@ -53,7 +55,10 @@ describe("getStoreSettings", () => {
     expect(settings.maintenanceMessage).toBe("رجعة قريب");
     expect(settings.storePhone).toBe("01012345678");
     expect(settings.whatsapp).toBeNull();
-    expect(settings.heroImage).toContain("settings/hero/a.jpg");
+    expect(settings.bannerImages).toEqual([
+      "https://x.test/b1.jpg",
+      "https://x.test/b2.jpg",
+    ]);
     expect(settings.homeCategoriesCount).toBe(8);
     expect(settings.offersEnabled).toBe(false);
     expect(settings.offersImage).toContain("settings/offers/b.jpg");
@@ -99,6 +104,11 @@ describe("getStoreSettings", () => {
     expect(settings.homeSections.find((s) => s.id === "cta")?.enabled).toBe(true);
   });
 
+  it("honors an explicitly empty banner_images array (hides the banner)", async () => {
+    const settings = await read([{ key: "banner_images", value: [] }]);
+    expect(settings.bannerImages).toEqual([]);
+  });
+
   it("discards corrupt home section rows", async () => {
     const settings = await read([
       {
@@ -112,5 +122,18 @@ describe("getStoreSettings", () => {
     ]);
     expect(settings.homeSections).toHaveLength(6);
     expect(settings.homeSections.every((s) => s.enabled === true)).toBe(true);
+  });
+
+  it("reads a valid Meta Pixel ID and ignores invalid ones", async () => {
+    const valid = await read([
+      { key: "meta_pixel_id", value: "123456789012345" },
+    ]);
+    expect(valid.metaPixelId).toBe("123456789012345");
+
+    const invalid = await read([{ key: "meta_pixel_id", value: "not-a-pixel" }]);
+    expect(invalid.metaPixelId).toBeNull();
+
+    const tooShort = await read([{ key: "meta_pixel_id", value: "12345" }]);
+    expect(tooShort.metaPixelId).toBeNull();
   });
 });

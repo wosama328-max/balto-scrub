@@ -1,4 +1,10 @@
-import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 import { getStoreSettings, checkSettingsTableAdmin } from "@/lib/db/settings";
 import { SettingsForm } from "@/components/admin/settings-form";
 
@@ -10,12 +16,18 @@ export default async function AdminSettingsPage() {
     checkSettingsTableAdmin(),
   ]);
 
+  const capiEnabled = Boolean(process.env.META_CAPI_ACCESS_TOKEN?.trim());
+  const testEventCodeSet = Boolean(
+    process.env.META_TEST_EVENT_CODE?.trim()
+  );
+
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold">إعدادات المتجر</h1>
         <p className="mt-1 text-sm text-muted">
-          تحكم كامل في الموقع: الصيانة، بيانات التواصل، وأقسام الصفحة الرئيسية
+          تحكم كامل في الموقع: الصيانة، بيانات التواصل، التتبّع، وأقسام الصفحة
+          الرئيسية
         </p>
       </header>
 
@@ -36,6 +48,56 @@ export default async function AdminSettingsPage() {
           </div>
         </div>
       ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="card-surface flex items-start gap-3 p-4">
+          {capiEnabled ? (
+            <CheckCircle2
+              className="mt-0.5 size-5 shrink-0 text-success"
+              aria-hidden
+            />
+          ) : (
+            <XCircle
+              className="mt-0.5 size-5 shrink-0 text-muted"
+              aria-hidden
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-bold">Meta Conversions API (CAPI)</p>
+            <p className="mt-1 text-xs leading-6 text-muted">
+              {capiEnabled
+                ? testEventCodeSet
+                  ? "مفعّل + Test Event Code مضبوط — الأحداث تُختبر في Events Manager."
+                  : "مفعّل — أحداث الطلبات والأحداث المهمة تُرسل من الخادم."
+                : "غير مفعّل — أضف META_CAPI_ACCESS_TOKEN في .env.local ثم أعد تشغيل الخادم."}
+            </p>
+            <p className="mt-1 text-[11px] text-muted">
+              Meta Pixel ID:{" "}
+              {settings.metaPixelId ? (
+                <span className="font-mono" dir="ltr">
+                  {settings.metaPixelId}
+                </span>
+              ) : (
+                "غير مضبوط"
+              )}
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/admin/analytics"
+          className="card-surface flex items-start gap-3 p-4 transition-colors hover:border-brand-line"
+        >
+          <Activity className="mt-0.5 size-5 shrink-0 text-brand-ink" aria-hidden />
+          <div className="min-w-0">
+            <p className="text-sm font-bold">تحليلات الزوار والإعلانات</p>
+            <p className="mt-1 text-xs leading-6 text-muted">
+              مدة البقاء، الصفحات، المنتجات الأكثر مشاهدة، السلة، الطلبات،
+              والمصادر والحملات الإعلانية.
+            </p>
+          </div>
+        </Link>
+      </div>
 
       <SettingsForm initial={settings} />
     </div>

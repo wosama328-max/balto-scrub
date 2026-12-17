@@ -1,8 +1,8 @@
 {
-  "name": "balto-scrub",
+  "name": "bitora",
   "version": "1.0.0",
   "private": true,
-  "description": "بالطو واسكراب / BALTO & SCRUB — medical clothing e-commerce (Next.js + Supabase + Resend)",
+  "description": "bitora — dropshipping e-commerce store (تاجر / صفقة) built with Next.js + Supabase + Resend + Telegram",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -31,6 +31,7 @@
     "@types/react-dom": "^19.1.0",
     "eslint": "^9.28.0",
     "eslint-config-next": "^16.3.5",
+    "supabase": "^3.7.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.0"

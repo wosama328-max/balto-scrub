@@ -14,11 +14,11 @@ export function MaintenanceView({ settings }: { settings: StoreSettings }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-4 py-16 text-center">
       <Image
-        src="/logo-official.jpg"
+        src="/bitora-logo.png"
         alt={`شعار ${SITE.name}`}
         width={96}
-        height={70}
-        className="h-20 w-auto rounded-xl"
+        height={96}
+        className="size-20 rounded-xl object-contain"
         priority
       />
 

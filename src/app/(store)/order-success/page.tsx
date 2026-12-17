@@ -51,7 +51,7 @@ export default async function OrderSuccessPage({ searchParams }: PageProps) {
           تم استلام طلبك بنجاح
         </h1>
         <p className="mt-4 text-sm leading-8 text-muted sm:text-base">
-          شكرًا لثقتك في بالطو واسكراب — سيتواصل معك فريقنا قريبًا لتأكيد
+          شكرًا لثقتك في bitora — سيتواصل معك فريقنا قريبًا لتأكيد
           الطلب وتحديد تفاصيل التوصيل.
         </p>
 

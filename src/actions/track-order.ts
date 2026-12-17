@@ -69,7 +69,7 @@ export async function trackOrderAction(
 
   const fieldErrors: Record<string, string> = {};
   if (!ORDER_NUMBER_PATTERN.test(orderNumber)) {
-    fieldErrors.orderNumber = "رقم الطلب بصيغة BS-XXXXXX — تجده في رسالة تأكيد الطلب";
+    fieldErrors.orderNumber = "رقم الطلب بصيغة BT-XXXXXX (أو BS-XXXXXX للطلبات القديمة) — تجده في صفحة تأكيد الطلب";
   }
   if (!PHONE_REGEX.test(phone)) {
     fieldErrors.phone = "أدخل رقم الموبايل المستخدم في الطلب (11 رقمًا)";

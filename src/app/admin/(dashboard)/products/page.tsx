@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { LOW_STOCK_THRESHOLD } from "@/lib/constants";
+import { calcProfit } from "@/lib/profit";
+import { PlatformBadge } from "@/components/admin/platform-badge";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +57,7 @@ export default async function AdminProductsPage() {
         <EmptyState
           icon={Package}
           title="لا توجد منتجات بعد"
-          description="أضف أول منتج إلى متجر بالطو واسكراب وابدأ البيع."
+          description="أضف أول منتج إلى متجر bitora وابدأ البيع."
           action={
             <Link
               href="/admin/products/new"
@@ -74,8 +76,10 @@ export default async function AdminProductsPage() {
               <thead className="border-b border-line bg-surface/60">
                 <tr>
                   <th className="table-th">المنتج</th>
-                  <th className="table-th">التصنيف</th>
+                  <th className="table-th">المنصة</th>
                   <th className="table-th">السعر</th>
+                  <th className="table-th">التكلفة</th>
+                  <th className="table-th">الربح</th>
                   <th className="table-th">المخزون</th>
                   <th className="table-th">الحالة</th>
                   <th className="table-th text-center">إجراءات</th>
@@ -86,6 +90,9 @@ export default async function AdminProductsPage() {
                   const lowStock =
                     product.totalStock > 0 &&
                     product.totalStock <= LOW_STOCK_THRESHOLD;
+                  const profit = product.sourcing
+                    ? calcProfit(product.price, product.sourcing.costPrice)
+                    : null;
                   return (
                     <tr
                       key={product.id}
@@ -104,11 +111,11 @@ export default async function AdminProductsPage() {
                               />
                             ) : (
                               <Image
-                                src="/logo-official.jpg"
+                                src="/bitora-logo.png"
                                 alt={product.name}
-                                width={20}
-                                height={15}
-                                className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                                width={32}
+                                height={32}
+                                className="absolute inset-0 m-auto rounded object-contain opacity-80"
                               />
                             )}
                           </div>
@@ -133,11 +140,39 @@ export default async function AdminProductsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="table-td text-muted">
-                        {product.category?.name ?? "—"}
+                      <td className="table-td">
+                        <PlatformBadge platform={product.sourcing?.platform} />
+                        {product.category ? (
+                          <p className="mt-1 text-[11px] text-muted">
+                            {product.category.name}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="table-td font-bold tabular-nums text-brand-ink">
                         {formatPrice(product.price)}
+                      </td>
+                      <td className="table-td tabular-nums text-muted">
+                        {product.sourcing
+                          ? formatPrice(product.sourcing.costPrice)
+                          : "—"}
+                      </td>
+                      <td className="table-td tabular-nums">
+                        {profit ? (
+                          <span
+                            className={
+                              profit.profit < 0
+                                ? "font-bold text-danger"
+                                : "font-bold text-success"
+                            }
+                          >
+                            {formatPrice(profit.profit)}
+                            <span className="mt-0.5 block text-[11px] font-medium text-muted">
+                              {profit.marginPercent}%
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
                       </td>
                       <td className="table-td">
                         <span
@@ -198,11 +233,11 @@ export default async function AdminProductsPage() {
                       />
                     ) : (
                       <Image
-                        src="/logo-official.jpg"
+                        src="/bitora-logo.png"
                         alt={product.name}
-                        width={28}
-                        height={20}
-                        className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                        width={44}
+                        height={44}
+                        className="absolute inset-0 m-auto rounded object-contain opacity-80"
                       />
                     )}
                   </div>
@@ -219,6 +254,25 @@ export default async function AdminProductsPage() {
                     <p className="mt-1 text-sm font-bold text-brand-ink">
                       {formatPrice(product.price)}
                     </p>
+                    {product.sourcing ? (
+                      <p className="mt-1 text-xs text-muted">
+                        التكلفة: {formatPrice(product.sourcing.costPrice)} · الربح:{" "}
+                        <span
+                          className={
+                            calcProfit(product.price, product.sourcing.costPrice)
+                              .profit < 0
+                              ? "font-bold text-danger"
+                              : "font-bold text-success"
+                          }
+                        >
+                          {
+                            calcProfit(product.price, product.sourcing.costPrice)
+                              .profit
+                          }{" "}
+                          ج.م
+                        </span>
+                      </p>
+                    ) : null}
                     <p
                       className={`mt-1 text-xs ${
                         product.totalStock === 0 ? "text-danger" : "text-muted"
@@ -227,7 +281,8 @@ export default async function AdminProductsPage() {
                       المخزون: {formatNumber(product.totalStock)} قطعة
                       {product.category ? ` · ${product.category.name}` : ""}
                     </p>
-                    <div className="mt-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <PlatformBadge platform={product.sourcing?.platform} />
                       {product.isActive ? (
                         <Badge variant="success">نشط</Badge>
                       ) : (

@@ -160,18 +160,34 @@ export type FakeSupabase = {
   storage: {
     from: (_bucket: string) => {
       upload: (path: string, _body: unknown, _opts?: unknown) => Promise<{ error: unknown }>;
+      createSignedUploadUrl: (
+        path: string,
+        _opts?: unknown
+      ) => Promise<{
+        data: { signedUrl: string; token: string; path: string } | null;
+        error: unknown;
+      }>;
       getPublicUrl: (path: string) => { data: { publicUrl: string } };
       remove: (paths: string[]) => Promise<{ error: unknown; data: string[] }>;
     };
   };
-  __storageCalls: { upload: string[]; remove: string[][] };
+  __storageCalls: {
+    upload: string[];
+    remove: string[][];
+    sign: string[];
+  };
   __rpcCalls: { name: string; args: Record<string, unknown> }[];
 };
 
 export function createFakeSupabase(cfg: FakeSupabaseConfig = {}): FakeSupabase {
-  const storageCalls: { upload: string[]; remove: string[][] } = {
+  const storageCalls: {
+    upload: string[];
+    remove: string[][];
+    sign: string[];
+  } = {
     upload: [],
     remove: [],
+    sign: [],
   };
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
 
@@ -205,6 +221,18 @@ export function createFakeSupabase(cfg: FakeSupabaseConfig = {}): FakeSupabase {
           return cfg.storageError
             ? { error: cfg.storageError }
             : { error: null };
+        },
+        createSignedUploadUrl: async (path: string) => {
+          storageCalls.sign.push(path);
+          if (cfg.storageError) return { data: null, error: cfg.storageError };
+          return {
+            data: {
+              signedUrl: `https://storage.test/object/upload/sign/bucket/${path}?token=signed-token`,
+              token: "signed-token",
+              path,
+            },
+            error: null,
+          };
         },
         getPublicUrl: (path: string) => ({
           data: { publicUrl: `https://storage.test/object/public/bucket/${path}` },

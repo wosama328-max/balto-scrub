@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ProductGrid } from "@/components/products/product-card";
+import { SearchTracker } from "@/components/analytics/search-tracker";
 import { ProductGridSkeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getActiveProducts } from "@/lib/db/products";
@@ -28,7 +29,7 @@ export async function generateMetadata({
   }
   return {
     title: "المنتجات",
-    description: `تصفح تشكيلة ${SITE.name} من البالطو الطبي والاسكراب والملابس الطبية.`,
+    description: `تصفح تشكيلة ${SITE.name} من الإلكترونيات والمنزل والموضة والجمال والمزيد.`,
     alternates: { canonical: "/products" },
   };
 }
@@ -65,9 +66,11 @@ export default async function ProductsPage({ searchParams }: PageProps) {
       <header className="mb-6">
         <h1 className="text-2xl font-bold sm:text-3xl">{heading}</h1>
         <p className="mt-2 text-sm text-muted">
-          تشكيلة مختارة بعناية من الملابس الطبية
+          تشكيلة مختارة بعناية من المنتجات المميزة
         </p>
       </header>
+
+      {query ? <SearchTracker query={query} /> : null}
 
       {/* Category filter chips */}
       <nav

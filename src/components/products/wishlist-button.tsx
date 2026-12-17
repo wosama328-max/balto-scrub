@@ -3,6 +3,7 @@
 import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWishlist, wishlistStore } from "@/lib/wishlist/store";
+import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 
@@ -16,12 +17,14 @@ export function WishlistButton({
   slug,
   name,
   image,
+  price,
   floating = false,
 }: {
   productId: string;
   slug: string;
   name: string;
   image: string | null;
+  price?: number;
   floating?: boolean;
 }) {
   const { has } = useWishlist();
@@ -30,6 +33,17 @@ export function WishlistButton({
 
   function toggle() {
     wishlistStore.addItem({ productId, slug, name, image });
+    trackAnalyticsEvent({
+      eventType: saved ? "remove_from_wishlist" : "add_to_wishlist",
+      productId,
+      productSlug: slug,
+      value: price ?? null,
+      metadata: {
+        productName: name,
+        slug,
+        price: price ?? null,
+      },
+    });
     toast({
       variant: saved ? "success" : "success",
       title: saved
@@ -50,13 +64,13 @@ export function WishlistButton({
         aria-label={saved ? `إزالة ${name} من المفضلة` : `إضافة ${name} إلى المفضلة`}
         aria-pressed={saved}
         className={cn(
-          "absolute top-3 end-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full border bg-white/95 shadow-sm backdrop-blur transition-colors",
+          "absolute top-2 end-2 z-10 grid size-8 cursor-pointer place-items-center rounded-full border bg-white/95 shadow-sm backdrop-blur transition-colors",
           saved
             ? "border-danger/30 text-danger"
             : "border-line text-muted hover:text-danger"
         )}
       >
-        <Heart className={cn("size-4.5", saved && "fill-current")} aria-hidden />
+        <Heart className={cn("size-4", saved && "fill-current")} aria-hidden />
       </button>
     );
   }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { submitReviewAction, type SubmitReviewState } from "@/actions/submit-review";
+import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { cn } from "@/lib/utils";
 
 const INITIAL: SubmitReviewState = { status: "idle" };
@@ -19,11 +20,25 @@ export function ReviewForm({ productSlug }: { productSlug: string }) {
   // تقييم مُختار + مُمرَّر عليه بالماوس (hover)
   const [rating, setRating] = useState(0);
   const [hovered, setHovered] = useState(0);
+  const trackedSuccessRef = useRef(false);
 
-  // بعد الإرسال الناجح نرجّع النجوم لأولها
+  // بعد الإرسال الناجح: نسجّل الحدث مرة واحدة ونرجّع النجوم لأولها
   useEffect(() => {
-    if (state.status === "success") setRating(0);
-  }, [state.status]);
+    if (state.status !== "success") {
+      trackedSuccessRef.current = false;
+      return;
+    }
+    if (trackedSuccessRef.current) return;
+    trackedSuccessRef.current = true;
+
+    trackAnalyticsEvent({
+      eventType: "submit_review",
+      productSlug,
+      path: `/products/${productSlug}`,
+      metadata: { rating },
+    });
+    setRating(0);
+  }, [state.status, productSlug, rating]);
 
   return (
     <form action={formAction} className="space-y-4" noValidate>

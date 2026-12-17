@@ -70,6 +70,17 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
     }
   }
 
+  // Homepage banner images: stored array wins (an empty array hides the
+  // banner); a missing/invalid value falls back to the sample images.
+  let bannerImages: string[] = [...DEFAULT_SETTINGS.bannerImages];
+  const rawBanners = map.get("banner_images");
+  if (Array.isArray(rawBanners)) {
+    bannerImages = rawBanners
+      .filter((v): v is string => typeof v === "string")
+      .map((v) => v.trim())
+      .filter((v) => v.length > 0);
+  }
+
   // Homepage categories grid size: "all" (or anything invalid) means
   // no cap; a positive integer caps the grid at that many cards.
   let homeCategoriesCount: HomeCategoriesCount = "all";
@@ -77,6 +88,13 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
   if (typeof rawCount === "number" && Number.isInteger(rawCount) && rawCount >= 1) {
     homeCategoriesCount = rawCount;
   }
+
+  // Meta Pixel ID: digits only; anything invalid is treated as unset.
+  const rawMetaPixelId = nullableStr("meta_pixel_id");
+  const metaPixelId =
+    rawMetaPixelId && /^\d{10,20}$/.test(rawMetaPixelId)
+      ? rawMetaPixelId
+      : null;
 
   return {
     maintenanceMode: bool("maintenance_mode", DEFAULT_SETTINGS.maintenanceMode),
@@ -92,10 +110,11 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
     instagramUrl: nullableStr("instagram_url"),
     shippingNote: str("shipping_note", DEFAULT_SETTINGS.shippingNote),
     homeSections,
-    heroImage: nullableStr("hero_image"),
+    bannerImages,
     homeCategoriesCount,
     offersEnabled: bool("offers_enabled", DEFAULT_SETTINGS.offersEnabled),
     offersImage: nullableStr("offers_image"),
+    metaPixelId,
   };
 }
 

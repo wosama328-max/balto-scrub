@@ -12,6 +12,9 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
+/** Dropshipping supplier platform. */
+export type ProductPlatform = "tajer" | "safqa";
+
 export type CategoryRow = {
   id: string;
   name: string;
@@ -48,11 +51,28 @@ export type ProductRow = {
   updated_at: string;
 };
 
+export type ProductSourcingRow = {
+  product_id: string;
+  platform: ProductPlatform;
+  cost_price: number | string;
+  supplier_url: string | null;
+  supplier_note: string | null;
+};
+
 export type ProductImageRow = {
   id: string;
   product_id: string;
   storage_path: string;
   alt: string | null;
+  sort_order: number;
+  created_at: string;
+};
+
+export type ProductVideoRow = {
+  id: string;
+  product_id: string;
+  storage_path: string;
+  title: string | null;
   sort_order: number;
   created_at: string;
 };
@@ -91,6 +111,9 @@ export type OrderItemRow = {
   quantity: number;
   unit_price: number;
   subtotal: number;
+  cost_price?: number;
+  platform?: ProductPlatform | null;
+  supplier_url?: string | null;
 };
 
 /* ---------------- Domain (mapped) types ---------------- */
@@ -109,10 +132,26 @@ export type ProductImageInfo = {
   sortOrder: number;
 };
 
+export type ProductVideoInfo = {
+  id: string;
+  url: string;
+  storagePath: string;
+  title: string | null;
+  sortOrder: number;
+};
+
 export type ProductColorInfo = {
   id: string;
   name: string;
   hex: string;
+};
+
+export type ProductSourcingInfo = {
+  platform: ProductPlatform;
+  /** Real supplier cost price (admin-only). */
+  costPrice: number;
+  supplierUrl: string | null;
+  supplierNote: string | null;
 };
 
 export type CategoryInfo = {
@@ -144,11 +183,14 @@ export type ProductSummary = {
   inStock: boolean;
   isActive: boolean;
   featured: boolean;
+  /** Dropshipping platform/cost — populated in admin queries only. */
+  sourcing: ProductSourcingInfo | null;
 };
 
 export type ProductDetails = ProductSummary & {
   description: string | null;
   images: ProductImageInfo[];
+  videos: ProductVideoInfo[];
   createdAt: string;
   updatedAt: string;
 };
@@ -169,6 +211,8 @@ export type DashboardStats = {
   deliveredOrders: number;
   cancelledOrders: number;
   totalSales: number;
+  totalCost: number;
+  totalProfit: number;
   recentOrders: {
     id: string;
     order_number: string;

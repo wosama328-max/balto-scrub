@@ -45,6 +45,26 @@ export const productFormSchema = z
       .number({ invalid_type_error: "أدخل السعر" })
       .positive("السعر يجب أن يكون أكبر من صفر")
       .max(1_000_000, "السعر كبير جدًا"),
+    platform: z.enum(["tajer", "safqa"], {
+      errorMap: () => ({ message: "يرجى اختيار منصة المنتج (تاجر / صفقة)" }),
+    }),
+    costPrice: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z.coerce
+        .number({ invalid_type_error: "أدخل سعر التكلفة الحقيقي" })
+        .min(0, "سعر التكلفة لا يمكن أن يكون سالبًا")
+        .max(1_000_000, "سعر التكلفة كبير جدًا")
+    ),
+    supplierUrl: z
+      .string()
+      .trim()
+      .max(500, "رابط المورد طويل جدًا")
+      .optional()
+      .refine(
+        (v) => !v || /^https?:\/\/\S+$/i.test(v),
+        "رابط المورد يجب أن يبدأ بـ http:// أو https://"
+      ),
+    supplierNote: z.string().trim().max(300, "ملاحظات المورد طويلة جدًا").optional(),
     oldPrice: z.coerce
       .number({ invalid_type_error: "أدخل السعر القديم" })
       .positive("السعر القديم يجب أن يكون أكبر من صفر")
@@ -77,3 +97,8 @@ export const ACCEPTED_IMAGE_TYPES = [
 
 export const MAX_IMAGE_SIZE_BYTES = 4 * 1024 * 1024; // 4MB
 export const MAX_PRODUCT_IMAGES = 8;
+
+export const ACCEPTED_VIDEO_TYPES = ["video/mp4", "video/webm"] as const;
+export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
+export const MAX_PRODUCT_VIDEOS = 3;
+export const MAX_VIDEO_TITLE_LENGTH = 80;

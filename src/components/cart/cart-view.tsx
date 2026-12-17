@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { QuantitySelector } from "@/components/ui/quantity-selector";
 import { useToast } from "@/components/ui/toast";
 import { cartStore, useCart } from "@/lib/cart/store";
+import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,7 @@ export function CartView() {
         <EmptyState
           icon={ShoppingBag}
           title="سلتك فارغة"
-          description="لم تضف أي منتجات بعد — اكتشف تشكيلتنا الطبية واختر ما يناسبك."
+          description="لم تضف أي منتجات بعد — اكتشف تشكيلة bitora واختر ما يناسبك."
           action={
             <Link
               href="/products"
@@ -116,11 +117,11 @@ export function CartView() {
                   />
                 ) : (
                   <Image
-                    src="/logo-official.jpg"
+                    src="/bitora-logo.png"
                     alt={item.name}
                     width={48}
-                    height={35}
-                    className="absolute inset-0 m-auto w-auto rounded object-cover opacity-80"
+                    height={48}
+                    className="absolute inset-0 m-auto rounded object-contain opacity-80"
                   />
                 )}
               </Link>
@@ -136,10 +137,17 @@ export function CartView() {
                       {item.name}
                     </Link>
                     <p className="mt-1 text-xs text-muted">
-                      المقاس:{" "}
-                      <span className="font-semibold text-ink/80">
-                        {item.size}
-                      </span>
+                      {item.size !== "قياسي" ? (
+                        <>
+                          المقاس:{" "}
+                          <span className="font-semibold text-ink/80">
+                            {item.size}
+                          </span>
+                        </>
+                      ) : null}
+                      {item.size !== "قياسي" && item.color ? (
+                        <span className="mx-2 text-line">|</span>
+                      ) : null}
                       {item.color ? (
                         <>
                           <span className="mx-2 text-line">|</span>
@@ -157,6 +165,20 @@ export function CartView() {
                     type="button"
                     onClick={() => {
                       cartStore.removeItem(item.productId, item.size, item.color);
+                      trackAnalyticsEvent({
+                        eventType: "remove_from_cart",
+                        productId: item.productId,
+                        productSlug: item.slug,
+                        value: item.price * item.quantity,
+                        metadata: {
+                          productName: item.name,
+                          slug: item.slug,
+                          price: item.price,
+                          quantity: item.quantity,
+                          size: item.size,
+                          color: item.color,
+                        },
+                      });
                       toast({
                         variant: "info",
                         title: "تم حذف المنتج من السلة",

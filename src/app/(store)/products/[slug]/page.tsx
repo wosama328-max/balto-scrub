@@ -7,6 +7,7 @@ import { AddToCartPanel } from "@/components/products/add-to-cart-panel";
 import { ProductGrid } from "@/components/products/product-card";
 import { ProductReviews } from "@/components/products/product-reviews";
 import { WishlistButton } from "@/components/products/wishlist-button";
+import { ProductViewTracker } from "@/components/analytics/product-view-tracker";
 import { Price } from "@/components/ui/price";
 import { Badge } from "@/components/ui/badge";
 import { getProductBySlug, getRelatedProducts } from "@/lib/db/products";
@@ -83,16 +84,24 @@ export default async function ProductPage({ params }: PageProps) {
     },
   };
 
-  // Product attributes (نوع المنتج / الخامة / اللون / القصّة / الجنس / الاستخدام)
+  // Product attributes (النوع / المادة / اللون / الخيارات / النمط / الفئة / الاستخدام)
   const attributes: { label: string; value: string }[] = [];
-  if (product.category) attributes.push({ label: "نوع المنتج", value: product.category.name });
-  if (product.material) attributes.push({ label: "الخامة", value: product.material });
+  if (product.category) attributes.push({ label: "النوع", value: product.category.name });
+  if (product.material) attributes.push({ label: "المادة", value: product.material });
   if (product.colors.length > 0)
     attributes.push({ label: "اللون", value: product.colors.map((c) => c.name).join(" / ") });
-  if (product.sizes.length > 0)
-    attributes.push({ label: "المقاسات", value: product.sizes.map((s) => s.size).join(" / ") });
-  if (product.fit) attributes.push({ label: "القصّة", value: product.fit });
-  if (product.gender) attributes.push({ label: "الجنس", value: product.gender });
+  if (product.sizes.length > 0) {
+    const onlyStandard =
+      product.sizes.length === 1 && product.sizes[0]?.size === "قياسي";
+    if (!onlyStandard) {
+      attributes.push({
+        label: "الخيارات",
+        value: product.sizes.map((s) => s.size).join(" / "),
+      });
+    }
+  }
+  if (product.fit) attributes.push({ label: "النمط", value: product.fit });
+  if (product.gender) attributes.push({ label: "الفئة", value: product.gender });
   if (product.usageNote) attributes.push({ label: "الاستخدام", value: product.usageNote });
 
   return (
@@ -100,6 +109,14 @@ export default async function ProductPage({ params }: PageProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
+      <ProductViewTracker
+        product={{
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          price: product.price,
+        }}
       />
 
       {/* Breadcrumbs */}
@@ -133,10 +150,14 @@ export default async function ProductPage({ params }: PageProps) {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-14">
         {/* Gallery */}
-        <ProductGallery images={product.images} name={product.name} />
+        <ProductGallery
+          images={product.images}
+          videos={product.videos}
+          name={product.name}
+        />
 
         {/* Info */}
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {product.category ? (
               <Badge variant="neutral">{product.category.name}</Badge>
@@ -181,6 +202,7 @@ export default async function ProductPage({ params }: PageProps) {
               slug={product.slug}
               name={product.name}
               image={product.imageUrl}
+              price={product.price}
             />
           </div>
 
@@ -221,7 +243,7 @@ export default async function ProductPage({ params }: PageProps) {
       {related.length > 0 ? (
         <section className="mt-16 sm:mt-20">
           <div className="mb-8">
-            <p className="section-kicker">استكمل إطلالتك</p>
+            <p className="section-kicker">اختيارات أخرى</p>
             <h2 className="mt-1.5 text-2xl font-bold">قد يعجبك أيضًا</h2>
           </div>
           <ProductGrid products={related} />

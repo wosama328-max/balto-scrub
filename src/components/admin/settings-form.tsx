@@ -27,7 +27,7 @@ import type { SettingsFormState } from "@/lib/checkout-types";
 
 const INITIAL_STATE: SettingsFormState = { status: "idle" };
 
-const HERO_ACCEPTED_TYPES = [
+const ACCEPTED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
@@ -102,6 +102,7 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
   const [facebookUrl, setFacebookUrl] = useState(initial.facebookUrl ?? "");
   const [instagramUrl, setInstagramUrl] = useState(initial.instagramUrl ?? "");
   const [shippingNote, setShippingNote] = useState(initial.shippingNote);
+  const [metaPixelId, setMetaPixelId] = useState(initial.metaPixelId ?? "");
 
   const [homeSections, setHomeSections] = useState<HomeSectionSetting[]>(
     initial.homeSections.length > 0
@@ -109,10 +110,43 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
       : HOME_SECTION_IDS.map((id) => ({ id, enabled: true }))
   );
 
-  const [heroCurrent, setHeroCurrent] = useState(initial.heroImage ?? "");
-  const [heroFile, setHeroFile] = useState<File | null>(null);
-  const [heroPreview, setHeroPreview] = useState<string | null>(null);
-  const heroInputRef = useRef<HTMLInputElement>(null);
+  // بانر الصفحة الرئيسية (صور متعددة)
+  const [bannerImages, setBannerImages] = useState<string[]>(
+    initial.bannerImages ?? []
+  );
+  const [pendingBanners, setPendingBanners] = useState<
+    { file: File; preview: string }[]
+  >([]);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!bannerInputRef.current) return;
+    try {
+      const dt = new DataTransfer();
+      pendingBanners.forEach((item) => dt.items.add(item.file));
+      bannerInputRef.current.files = dt.files;
+    } catch {
+      /* older browsers: the originally selected files are submitted */
+    }
+  }, [pendingBanners]);
+
+  async function addBannerFiles(files: File[]) {
+    if (files.length === 0) return;
+    const compressed = await Promise.all(files.map((f) => compressImageFile(f)));
+    const next = compressed.map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    setPendingBanners((prev) => [...prev, ...next]);
+  }
+
+  function removePendingBanner(index: number) {
+    setPendingBanners((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
 
   // بطاقة العروض في قسم التصنيفات
   const [offersEnabled, setOffersEnabled] = useState(initial.offersEnabled);
@@ -183,30 +217,19 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
     }
   }
 
-  function selectHeroFile(file: File | null) {
-    if (heroPreview) URL.revokeObjectURL(heroPreview);
-    setHeroFile(file);
-    setHeroPreview(file ? URL.createObjectURL(file) : null);
-    if (!file && heroInputRef.current) heroInputRef.current.value = "";
-  }
-
-  function clearHeroImage() {
-    selectHeroFile(null);
-    setHeroCurrent("");
-  }
-
   // After a successful save, re-sync with what the server stored so a
-  // later save doesn't revert the hero image or re-upload the same file.
+  // later save doesn't revert the images or re-upload the same files.
   useEffect(() => {
     if (state.status !== "success") return;
-    setHeroCurrent(state.heroImage ?? "");
-    selectHeroFile(null);
+    setBannerImages(state.bannerImages ?? []);
+    setPendingBanners((prev) => {
+      prev.forEach((item) => URL.revokeObjectURL(item.preview));
+      return [];
+    });
     setOffersImageCurrent(state.offersImage ?? "");
     selectOffersFile(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.status, state.heroImage, state.offersImage]);
-
-  const heroPreviewSrc = heroFile && heroPreview ? heroPreview : heroCurrent;
+  }, [state.status, state.bannerImages, state.offersImage]);
 
   const fieldErrors = state.fieldErrors ?? {};
 
@@ -246,8 +269,8 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
       <input
         suppressHydrationWarning
         type="hidden"
-        name="heroImageCurrent"
-        value={heroCurrent}
+        name="bannerImagesCurrent"
+        value={JSON.stringify(bannerImages)}
       />
       <input
         suppressHydrationWarning
@@ -264,10 +287,25 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
         <input
           suppressHydrationWarning
           type="file"
+          id="bannerImagesFiles"
+          ref={bannerInputRef}
+          name="bannerImagesFiles"
+          accept={ACCEPTED_IMAGE_TYPES.join(",")}
+          multiple
+          className="hidden"
+          onChange={async (e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            await addBannerFiles(files);
+          }}
+        />
+        <input
+          suppressHydrationWarning
+          type="file"
           id="offersImageFile"
           ref={offersInputRef}
           name="offersImageFile"
-          accept={HERO_ACCEPTED_TYPES.join(",")}
+          accept={ACCEPTED_IMAGE_TYPES.join(",")}
           className="hidden"
           onChange={async (e) => {
             const file = e.target.files?.[0] ?? null;
@@ -282,19 +320,6 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
               }
             }
             selectOffersFile(compressed);
-          }}
-        />
-        <input
-          suppressHydrationWarning
-          type="file"
-          id="heroImageFile"
-          ref={heroInputRef}
-          name="heroImageFile"
-          accept={HERO_ACCEPTED_TYPES.join(",")}
-          className="hidden"
-          onChange={async (e) => {
-            const file = e.target.files?.[0] ?? null;
-            selectHeroFile(file ? await compressImageFile(file) : null);
           }}
         />
 
@@ -432,6 +457,91 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
             />
           </section>
 
+          {/* Homepage banner images */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div>
+              <h2 className="font-bold">بانر الصفحة الرئيسية</h2>
+              <p className="mt-1 text-xs leading-6 text-muted">
+                ارفع صور البانر اللي تظهر أعلى الصفحة الرئيسية بالعرض
+                الكامل — لو فيه أكتر من صورة بتتقلب تلقائيًا. المقاس المناسب
+                عريض (مثلاً 1600×600) — حتى 12 صورة.
+              </p>
+            </div>
+
+            {bannerImages.length + pendingBanners.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {bannerImages.map((url, index) => (
+                  <div
+                    key={`${url}-${index}`}
+                    className="relative aspect-[3/1] overflow-hidden rounded-lg border border-line bg-surface"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`صورة البانر ${index + 1}`}
+                      className="size-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBannerImages((prev) =>
+                          prev.filter((_, i) => i !== index)
+                        )
+                      }
+                      className="absolute top-2 end-2 grid size-8 cursor-pointer place-items-center rounded-full border border-danger/30 bg-white/95 text-danger shadow-sm transition-colors hover:bg-danger/10"
+                      aria-label={`حذف صورة البانر ${index + 1}`}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+                {pendingBanners.map((item, index) => (
+                  <div
+                    key={`${item.preview}-${index}`}
+                    className="relative aspect-[3/1] overflow-hidden rounded-lg border border-dashed border-brand-line bg-surface"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.preview}
+                      alt={`صورة بانر جديدة ${index + 1}`}
+                      className="size-full object-cover"
+                    />
+                    <span className="absolute top-2 start-2 rounded-md bg-brand px-2 py-0.5 text-[10px] font-bold text-ink">
+                      جديدة
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removePendingBanner(index)}
+                      className="absolute top-2 end-2 grid size-8 cursor-pointer place-items-center rounded-full border border-danger/30 bg-white/95 text-danger shadow-sm transition-colors hover:bg-danger/10"
+                      aria-label={`حذف صورة البانر الجديدة ${index + 1}`}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-6 text-center text-xs leading-6 text-muted">
+                لا توجد صور بانر — أضف صورة أو أكثر وسيظهر البانر تلقائيًا في
+                الصفحة الرئيسية.
+              </p>
+            )}
+
+            <label
+              htmlFor="bannerImagesFiles"
+              className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-5 text-sm font-bold text-ink transition-colors hover:bg-brand-strong"
+            >
+              <ImagePlus className="size-4" aria-hidden />
+              إضافة صور للبانر
+            </label>
+
+            {fieldErrors.bannerImages ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {fieldErrors.bannerImages}
+              </p>
+            ) : null}
+          </section>
+
           {/* Offers card (categories section) */}
           <section className="card-surface space-y-5 p-5 sm:p-6">
             <div>
@@ -499,70 +609,30 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
             </div>
           </section>
 
-          {/* Hero image */}
+          {/* Meta Pixel */}
           <section className="card-surface space-y-5 p-5 sm:p-6">
             <div>
-              <h2 className="font-bold">صورة القسم الرئيسي (Hero)</h2>
+              <h2 className="font-bold">إعلانات ميتا (Meta Pixel)</h2>
               <p className="mt-1 text-xs leading-6 text-muted">
-                الصورة الكبيرة اللي بجانب «بالطو واسكراب» في الصفحة الرئيسية —
-                لو مش متحددة هيظهر صورة المنتج الأكثر مبيعًا تلقائيًا
+                أدخل Meta Pixel ID لتتبّع مشاهدات المنتجات والسلة والطلبات
+                على فيسبوك/إنستجرام. الأحداث تُرسل من المتصفح ومن الخادم
+                (Conversions API) بنفس المعرّف لمنع التكرار.
               </p>
             </div>
-
-            <div className="flex flex-wrap items-start gap-4">
-              <div className="relative aspect-[4/5] w-32 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
-                {heroPreviewSrc ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={heroPreviewSrc}
-                    alt="معاينة صورة القسم الرئيسي"
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <div className="absolute inset-0 grid place-items-center p-3 text-center text-xs leading-5 text-muted">
-                    لا توجد صورة — سيتم استخدام صورة المنتج الأكثر مبيعًا
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="heroImageFile"
-                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-5 text-sm font-bold text-ink transition-colors hover:bg-brand-strong"
-                >
-                  <ImagePlus className="size-4" aria-hidden />
-                  {heroCurrent || heroFile ? "تغيير الصورة" : "اختيار صورة"}
-                </label>
-
-                {heroCurrent || heroFile ? (
-                  <button
-                    type="button"
-                    onClick={clearHeroImage}
-                    className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-danger/40 px-5 text-sm font-semibold text-danger transition-colors hover:bg-danger/5"
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                    إزالة الصورة
-                  </button>
-                ) : null}
-
-                <p className="max-w-56 text-xs leading-6 text-muted">
-                  JPG / PNG / WebP / AVIF — بحد أقصى 4MB. يُفضّل صورة عمودية
-                  (نسبة 4:5) لتظهر بشكل متناسق بجانب النص.
-                </p>
-              </div>
-            </div>
-
-            {heroFile ? (
-              <p className="text-xs font-medium text-brand-ink" dir="ltr">
-                {heroFile.name}
-              </p>
-            ) : null}
-
-            {fieldErrors.heroImage ? (
-              <p role="alert" className="text-xs font-medium text-danger">
-                {fieldErrors.heroImage}
-              </p>
-            ) : null}
+            <Input
+              label="Meta Pixel ID"
+              name="metaPixelId"
+              dir="ltr"
+              className="text-left"
+              inputMode="numeric"
+              value={metaPixelId}
+              onChange={(e) =>
+                setMetaPixelId(e.target.value.replace(/\D/g, ""))
+              }
+              error={fieldErrors.metaPixelId}
+              hint="أرقام فقط (10 إلى 20 رقمًا) — موجود في Meta Events Manager. اتركه فارغًا لإيقاف التتبّع."
+              placeholder="123456789012345"
+            />
           </section>
 
           {/* Contact info */}
@@ -603,7 +673,7 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
                 value={storeEmail}
                 onChange={(e) => setStoreEmail(e.target.value)}
                 error={fieldErrors.storeEmail}
-                placeholder="info@baltoscrub.com"
+                placeholder="info@bitora.com"
               />
               <div />
               <Input
@@ -641,7 +711,7 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
               onChange={(e) => setAnnouncement(e.target.value)}
               error={fieldErrors.announcement}
               hint="شريط أخضر يظهر أعلى الموقع — اتركه فارغًا لإخفائه"
-              placeholder="خصم 15% على أطقم الاسكراب لفترة محدودة"
+              placeholder="خصم 15% على منتجات مختارة لفترة محدودة"
             />
           </section>
 

@@ -18,6 +18,13 @@ vi.mock("@/lib/email/send", () => ({
   sendOrderNotificationEmail: sendEmail,
 }));
 
+const sendTelegram = vi.hoisted(() =>
+  vi.fn(async (): Promise<SendResult> => ({ ok: true }))
+);
+vi.mock("@/lib/telegram/send", () => ({
+  sendOrderTelegramNotification: sendTelegram,
+}));
+
 import {
   createOrderAction,
   getCartQuoteAction,
@@ -53,6 +60,7 @@ const PRODUCT_ROW = {
 beforeEach(() => {
   clearRateLimits();
   sendEmail.mockClear();
+  sendTelegram.mockClear();
 });
 
 describe("getCartQuoteAction", () => {
@@ -292,6 +300,70 @@ describe("createOrderAction", () => {
       orderNumber: "BS-100042",
       total: 250,
     });
+    expect(sendTelegram).toHaveBeenCalledTimes(1);
+    const telegramCall = sendTelegram.mock.calls[0] as unknown[] | undefined;
+    expect(telegramCall?.[0]).toMatchObject({
+      orderNumber: "BS-100042",
+      total: 250,
+    });
+  });
+
+  it("passes shipping fee and discount to both notifications", async () => {
+    state.fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: () => ({
+          data: {
+            order_id: "o1",
+            order_number: "BT-100044",
+            subtotal: 250,
+            shipping_fee: 50,
+            discount: 25,
+            total: 275,
+            items: [],
+          },
+          error: null,
+        }),
+      },
+    });
+    const result = await createOrderAction(orderInput);
+    expect(result.ok).toBe(true);
+    const emailCall = sendEmail.mock.calls[0] as unknown[] | undefined;
+    const telegramCall = sendTelegram.mock.calls[0] as unknown[] | undefined;
+    expect(emailCall?.[0]).toMatchObject({
+      shippingFee: 50,
+      discount: 25,
+      total: 275,
+    });
+    expect(telegramCall?.[0]).toMatchObject({
+      shippingFee: 50,
+      discount: 25,
+      total: 275,
+    });
+  });
+
+  it("still succeeds when Telegram notification fails", async () => {
+    sendTelegram.mockResolvedValueOnce({ ok: false, error: "telegram down" });
+    state.fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: () => ({
+          data: {
+            order_id: "o1",
+            order_number: "BT-100045",
+            subtotal: 250,
+            total: 300,
+            items: [],
+          },
+          error: null,
+        }),
+      },
+    });
+    const result = await createOrderAction(orderInput);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.orderNumber).toBe("BT-100045");
+    }
   });
 
   it("still succeeds when the notification email fails", async () => {
@@ -316,5 +388,109 @@ describe("createOrderAction", () => {
     if (result.ok) {
       expect(result.orderNumber).toBe("BS-100043");
     }
+  });
+
+  it("records the purchase analytics event and returns a shared Meta event id", async () => {
+    const fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: () => ({
+          data: {
+            order_id: "o1",
+            order_number: "BT-100046",
+            subtotal: 250,
+            shipping_fee: 50,
+            total: 300,
+            items: [
+              {
+                name: "اسكراب أخضر",
+                size: "M",
+                color: null,
+                quantity: 1,
+                unit_price: 250,
+                subtotal: 250,
+              },
+            ],
+          },
+          error: null,
+        }),
+        track_analytics_event: () => ({ data: null, error: null }),
+      },
+    });
+    state.fake = fake;
+
+    const result = await createOrderAction({
+      ...orderInput,
+      analytics: {
+        visitId: "visit12345678",
+        visitorId: "visitor12345678",
+        fbclid: "fb-click-1",
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.metaEventId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const tracking = fake.__rpcCalls.find(
+      (call) => call.name === "track_analytics_event"
+    );
+    expect(tracking).toBeDefined();
+    expect(tracking?.args).toMatchObject({
+      p_event_id: result.metaEventId,
+      p_visit_id: "visit12345678",
+      p_visitor_id: "visitor12345678",
+      p_event_type: "purchase",
+      p_product_id: UUID,
+      p_path: "/checkout",
+      p_value: 300,
+      p_currency: "EGP",
+      p_meta_event_id: result.metaEventId,
+    });
+    expect(tracking?.args.p_metadata).toMatchObject({
+      orderNumber: "BT-100046",
+      orderId: "o1",
+      items: [
+        {
+          productId: UUID,
+          name: "اسكراب أخضر",
+          size: "M",
+          quantity: 1,
+          unitPrice: 250,
+        },
+      ],
+    });
+  });
+
+  it("ignores invalid analytics ids without failing the order", async () => {
+    const fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: () => ({
+          data: {
+            order_id: "o1",
+            order_number: "BT-100047",
+            subtotal: 250,
+            total: 250,
+            items: [],
+          },
+          error: null,
+        }),
+        track_analytics_event: () => ({ data: null, error: null }),
+      },
+    });
+    state.fake = fake;
+
+    const result = await createOrderAction({
+      ...orderInput,
+      analytics: { visitId: "bad id!", visitorId: "also bad!" },
+    });
+    expect(result.ok).toBe(true);
+    const tracking = fake.__rpcCalls.find(
+      (call) => call.name === "track_analytics_event"
+    );
+    expect(tracking?.args).toMatchObject({
+      p_visit_id: null,
+      p_visitor_id: null,
+    });
   });
 });

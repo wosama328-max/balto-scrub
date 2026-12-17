@@ -1,12 +1,12 @@
-import type { OrderStatus } from "@/lib/db/types";
+import type { OrderStatus, ProductPlatform } from "@/lib/db/types";
 
 export const SITE = {
-  name: "بالطو واسكراب",
-  nameLatin: "BALTO & SCRUB",
-  tagline: "ملابس طبية تجمع بين الراحة والمظهر الاحترافي",
+  name: "bitora",
+  nameLatin: "BITORA",
+  tagline: "متجرك الأول للمنتجات المميزة أونلاين",
   description:
-    "بالطو واسكراب — متجر متخصص في الملابس الطبية: بالطو أطباء، اسكراب، ويونيفورمات طبية بخامات مريحة وجودة تناسب يوم العمل. دفع عند الاستلام وشحن لكل محافظات مصر.",
-  contactEmail: "info@baltoscrub.com",
+    "bitora — متجر إلكتروني يجمع لك منتجات مختارة بعناية من الإلكترونيات والمنزل والموضة والجمال وأكثر، بأسعار مناسبة ودفع عند الاستلام وشحن لكل محافظات مصر.",
+  contactEmail: "info@bitora.com",
 } as const;
 
 export const ORDER_STATUSES: OrderStatus[] = [
@@ -27,8 +27,28 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   cancelled: "ملغي",
 };
 
-/** Order numbers look like BS-100001 */
-export const ORDER_NUMBER_PATTERN = /^BS-\d{6}$/;
+/** Order numbers look like BT-100001 (legacy orders may start with BS-) */
+export const ORDER_NUMBER_PATTERN = /^(BS|BT)-\d{6}$/;
+
+/** Dropshipping source platforms (admin-only information) */
+export const PLATFORMS: Record<
+  ProductPlatform,
+  { label: string; badgeClass: string }
+> = {
+  tajer: {
+    label: "تاجر",
+    badgeClass: "border-info/30 bg-info/10 text-info",
+  },
+  safqa: {
+    label: "صفقة",
+    badgeClass: "border-warning/40 bg-warning/10 text-warning",
+  },
+};
+
+export const PLATFORM_OPTIONS: { value: ProductPlatform; label: string }[] = [
+  { value: "tajer", label: "تاجر" },
+  { value: "safqa", label: "صفقة" },
+];
 
 /** Egyptian governorates (27) */
 export const GOVERNORATES = [
@@ -61,10 +81,18 @@ export const GOVERNORATES = [
   "الوادي الجديد",
 ] as const;
 
-/** Standard medical-clothing sizes offered as quick presets in the admin form */
-export const STANDARD_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+/** Quick size/option presets in the admin form */
+export const STANDARD_SIZES = [
+  "قياسي",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+] as const;
 
-/** Common medical clothing colors (presets in the admin form) */
+/** Common color presets in the admin form */
 export const COLOR_PRESETS = [
   { name: "أبيض", hex: "#FFFFFF" },
   { name: "كحلي", hex: "#1F3A5F" },
@@ -78,31 +106,32 @@ export const COLOR_PRESETS = [
 
 /** Suggested values for the product attribute fields (admin datalists) */
 export const MATERIAL_PRESETS = [
-  "قطن 100%",
+  "بلاستيك",
+  "معدن",
+  "قطن",
   "بوليستر",
-  "قطن / بوليستر",
-  "ليكرا",
-  "خامة ميديكال كومفورت",
+  "سيليكون",
+  "خشب",
 ] as const;
 
-export const GENDER_PRESETS = ["رجالي", "نسائي", "يونيسكس"] as const;
+export const GENDER_PRESETS = ["رجالي", "نسائي", "أطفال", "للجميع", "منزلي"] as const;
 
-export const FIT_PRESETS = ["Regular", "Slim", "Relaxed"] as const;
+export const FIT_PRESETS = ["Regular", "Slim", "Relaxed", "عصري", "رياضي"] as const;
 
 export const USAGE_PRESETS = [
-  "مستشفيات",
-  "معامل وتحاليل",
-  "عيادات",
-  "طب أسنان",
-  "صيدليات",
-  "جامعات طبية",
+  "الاستخدام اليومي",
+  "المنزل والمطبخ",
+  "السفر",
+  "العمل",
+  "الرياضة",
+  "الهدايا",
 ] as const;
 
 export const MAX_QTY_PER_LINE = 10;
 export const MAX_CART_LINES = 20;
 
 /**
- * Shipping model (KEEP IN SYNC with sql/07_features.sql):
+ * Shipping model (KEEP IN SYNC with sql/07_features.sql + 08):
  * orders below the threshold pay a flat fee; above it, shipping is free.
  */
 export const FREE_SHIPPING_THRESHOLD = 1000; // ج.م

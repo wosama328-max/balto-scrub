@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { ImageManager } from "@/components/admin/image-manager";
+import { VideoManager } from "@/components/admin/video-manager";
 import { saveProductAction } from "@/actions/admin/products";
 import { slugify } from "@/lib/slugify";
 import { cn } from "@/lib/utils";
@@ -13,9 +14,11 @@ import {
   FIT_PRESETS,
   GENDER_PRESETS,
   MATERIAL_PRESETS,
+  PLATFORM_OPTIONS,
   STANDARD_SIZES,
   USAGE_PRESETS,
 } from "@/lib/constants";
+import { calcProfit } from "@/lib/profit";
 import {
   ACCEPTED_IMAGE_TYPES,
   MAX_IMAGE_SIZE_BYTES,
@@ -102,12 +105,24 @@ export function ProductForm({
   const [oldPrice, setOldPrice] = useState(
     product?.oldPrice ? String(product.oldPrice) : ""
   );
+  const [platform, setPlatform] = useState<string>(
+    product?.sourcing?.platform ?? ""
+  );
+  const [costPrice, setCostPrice] = useState(
+    product?.sourcing ? String(product.sourcing.costPrice) : ""
+  );
+  const [supplierUrl, setSupplierUrl] = useState(
+    product?.sourcing?.supplierUrl ?? ""
+  );
+  const [supplierNote, setSupplierNote] = useState(
+    product?.sourcing?.supplierNote ?? ""
+  );
   const [isActive, setIsActive] = useState(product?.isActive ?? true);
   const [featured, setFeatured] = useState(product?.featured ?? false);
 
   const [sizes, setSizes] = useState<SizeRow[]>(
     product?.sizes.map((s) => ({ size: s.size, stock: s.stock })) ?? [
-      { size: "M", stock: 0 },
+      { size: "قياسي", stock: 100 },
     ]
   );
   const [colors, setColors] = useState<ColorRow[]>(
@@ -220,6 +235,17 @@ export function ProductForm({
 
   const fieldErrors = state.fieldErrors ?? {};
 
+  const priceNumber = Number(price);
+  const costNumber = Number(costPrice);
+  const hasProfitInputs =
+    price.trim() !== "" &&
+    costPrice.trim() !== "" &&
+    Number.isFinite(priceNumber) &&
+    Number.isFinite(costNumber);
+  const profitSummary = hasProfitInputs
+    ? calcProfit(priceNumber, costNumber)
+    : null;
+
   function validateBeforeSubmit(): boolean {
     let ok = true;
 
@@ -326,7 +352,7 @@ export function ProductForm({
               }}
               error={fieldErrors.name}
               required
-              placeholder="مثال: بالطو طبي كلاسيك"
+              placeholder="مثال: سماعة بلوتوث لاسلكية"
             />
 
             <div className="grid gap-5 sm:grid-cols-2">
@@ -363,7 +389,7 @@ export function ProductForm({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               error={fieldErrors.description}
-              placeholder="وصف المنتج، الخامة، تفاصيل القَصّة والاستخدام..."
+              placeholder="وصف المنتج، المميزات، المواصفات، المحتويات..."
               className="min-h-32"
             />
 
@@ -379,7 +405,7 @@ export function ProductForm({
                 onChange={(e) => setPrice(e.target.value)}
                 error={fieldErrors.price}
                 required
-                placeholder="850"
+                placeholder="799"
               />
               <Input
                 label="السعر القديم (اختياري)"
@@ -392,8 +418,113 @@ export function ProductForm({
                 onChange={(e) => setOldPrice(e.target.value)}
                 error={fieldErrors.oldPrice}
                 hint="اتركه فارغًا إن لم يكن هناك خصم"
-                placeholder="950"
+                placeholder="999"
               />
+            </div>
+          </section>
+
+          {/* Dropshipping sourcing (admin-only — never shown to customers) */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-bold">التوريد والربح</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  بيانات داخلية للمشرف فقط — لا تظهر للعملاء إطلاقًا
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Select
+                label="منصة التوريد"
+                name="platform"
+                value={platform}
+                onChange={(e) => setPlatform(e.target.value)}
+                error={fieldErrors.platform}
+                required
+                placeholder="اختر المنصة"
+                options={PLATFORM_OPTIONS}
+              />
+              <Input
+                label="سعر التكلفة الحقيقي (ج.م)"
+                name="costPrice"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                error={fieldErrors.costPrice}
+                required
+                hint="السعر الذي تدفعه أنت للمورد"
+                placeholder="450"
+              />
+            </div>
+
+            <Input
+              label="رابط المورد (اختياري)"
+              name="supplierUrl"
+              dir="ltr"
+              className="text-left"
+              type="url"
+              value={supplierUrl}
+              onChange={(e) => setSupplierUrl(e.target.value)}
+              error={fieldErrors.supplierUrl}
+              hint="رابط المنتج على منصة تاجر أو صفقة"
+              placeholder="https://..."
+            />
+
+            <Textarea
+              label="ملاحظات المورد (اختياري)"
+              name="supplierNote"
+              value={supplierNote}
+              onChange={(e) => setSupplierNote(e.target.value)}
+              error={fieldErrors.supplierNote}
+              placeholder="مثل: وقت الشحن، الحد الأدنى للطلب، بديل متاح..."
+              className="min-h-24"
+            />
+
+            <div className="rounded-xl border border-line bg-surface px-4 py-4">
+              {profitSummary ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <p className="text-xs text-muted">سعر البيع</p>
+                    <p className="mt-1 text-base font-extrabold">
+                      {priceNumber.toLocaleString("en-US")} ج.م
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted">الربح المتوقع</p>
+                    <p
+                      className={cn(
+                        "mt-1 text-base font-extrabold",
+                        profitSummary.profit < 0
+                          ? "text-danger"
+                          : "text-success"
+                      )}
+                    >
+                      {profitSummary.profit.toLocaleString("en-US")} ج.م
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted">هامش الربح</p>
+                    <p
+                      className={cn(
+                        "mt-1 text-base font-extrabold",
+                        profitSummary.marginPercent < 0
+                          ? "text-danger"
+                          : "text-success"
+                      )}
+                    >
+                      {profitSummary.marginPercent}%
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-center text-xs text-muted">
+                  أدخل سعر البيع وسعر التكلفة لحساب الربح والهامش تلقائيًا
+                </p>
+              )}
             </div>
           </section>
 
@@ -680,6 +811,23 @@ export function ProductForm({
                 </div>
               ) : null}
             </div>
+          </section>
+
+          {/* Product videos */}
+          <section className="card-surface space-y-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold">فيديوهات المنتج</h2>
+              <span className="text-xs text-muted">
+                اختيارية — تظهر في معرض المنتج
+              </span>
+            </div>
+            {mode === "edit" && product ? (
+              <VideoManager productId={product.id} videos={product.videos} />
+            ) : (
+              <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-5 text-center text-xs leading-6 text-muted">
+                احفظ المنتج أولًا ثم أضف الفيديو من صفحة التعديل.
+              </p>
+            )}
           </section>
         </div>
 

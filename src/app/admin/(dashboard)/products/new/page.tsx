@@ -20,7 +20,7 @@ export default async function AdminNewProductPage() {
         </Link>
         <h1 className="mt-3 text-2xl font-bold">إضافة منتج جديد</h1>
         <p className="mt-1 text-sm text-muted">
-          أنشئ منتجًا جديدًا في متجر بالطو واسكراب
+          أنشئ منتجًا جديدًا في متجر bitora
         </p>
       </header>
 

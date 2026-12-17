@@ -54,53 +54,59 @@ describe("POST /api/visits", () => {
     expect(res.status).toBe(400);
   });
 
-  it("inserts a visit on start with landing info", async () => {
-    const calls: unknown[] = [];
-    state.fake = createFakeSupabase({
-      tables: { "site_visits:upsert": { data: null, error: null } },
-      onCall: (call) => calls.push(call),
+  it("records a visit start with landing info through the track_visit RPC", async () => {
+    const fake = createFakeSupabase({
+      rpc: { track_visit: () => ({ data: null, error: null }) },
     });
+    state.fake = fake;
 
     const res = await POST(makeRequest(START));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ ok: true });
 
-    const call = calls[0] as { table: string; op: string; payload?: Record<string, unknown> };
-    expect(call.table).toBe("site_visits");
-    expect(call.op).toBe("upsert");
-    expect(call.payload?.visit_id).toBe(START.visitId);
-    expect(call.payload?.visitor_id).toBe(START.visitorId);
-    expect(call.payload?.landing_path).toBe("/");
-    expect(call.payload?.referrer).toBe("https://google.com/");
+    expect(fake.__rpcCalls).toHaveLength(1);
+    expect(fake.__rpcCalls[0]).toEqual({
+      name: "track_visit",
+      args: {
+        p_event: "start",
+        p_visit_id: START.visitId,
+        p_visitor_id: START.visitorId,
+        p_duration_seconds: 0,
+        p_landing_path: "/",
+        p_referrer: "https://google.com/",
+      },
+    });
   });
 
-  it("refreshes duration on beat with a forward-only filter", async () => {
-    const calls: unknown[] = [];
-    state.fake = createFakeSupabase({
-      tables: { "site_visits:update": { data: null, error: null } },
-      onCall: (call) => calls.push(call),
+  it("sends beat events with the duration to the track_visit RPC", async () => {
+    const fake = createFakeSupabase({
+      rpc: { track_visit: () => ({ data: null, error: null }) },
     });
+    state.fake = fake;
 
     const res = await POST(
       makeRequest({ ...START, event: "beat", durationSeconds: 42 })
     );
     expect(res.status).toBe(200);
 
-    const call = calls[0] as {
-      op: string;
-      payload?: Record<string, unknown>;
-      filters: { col: string; op: string; value: unknown }[];
-    };
-    expect(call.op).toBe("update");
-    expect(call.payload?.duration_seconds).toBe(42);
-    expect(call.filters).toContainEqual({ col: "visit_id", op: "eq", value: START.visitId });
-    // never shrinks an already-stored duration
-    expect(call.filters).toContainEqual({ col: "duration_seconds", op: "lt", value: 42 });
+    expect(fake.__rpcCalls[0]).toEqual({
+      name: "track_visit",
+      args: {
+        p_event: "beat",
+        p_visit_id: START.visitId,
+        p_visitor_id: START.visitorId,
+        p_duration_seconds: 42,
+        p_landing_path: "/",
+        p_referrer: "https://google.com/",
+      },
+    });
   });
 
   it("returns 500 on db failure", async () => {
     state.fake = createFakeSupabase({
-      tables: { "site_visits:upsert": { data: null, error: { message: "boom" } } },
+      rpc: {
+        track_visit: () => ({ data: null, error: { message: "boom" } }),
+      },
     });
     const res = await POST(makeRequest(START));
     expect(res.status).toBe(500);

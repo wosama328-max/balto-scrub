@@ -1,5 +1,5 @@
 /**
- * بالطو واسكراب wishlist store — dependency-free, localStorage-persisted,
+ * bitora wishlist store — dependency-free, localStorage-persisted,
  * cross-tab sync. Stores a minimal snapshot per product (the details
  * page fetches fresh data server-side; this store only powers the
  * heart states, the header count and the wishlist page links).

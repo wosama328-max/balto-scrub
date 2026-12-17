@@ -42,8 +42,7 @@ export function HeaderSearch({ className }: { className?: string }) {
 const NAV_LINKS = [
   { href: "/", label: "الرئيسية" },
   { href: "/products", label: "المنتجات" },
-  { href: "/products?category=balto", label: "البالطو" },
-  { href: "/products?category=scrubs", label: "الاسكراب" },
+  { href: "/products?discount=1", label: "العروض" },
   { href: "/track", label: "تتبع طلبك" },
   { href: "/#contact", label: "تواصل معنا" },
 ];
@@ -55,9 +54,8 @@ export function Header() {
   const { count: wishlistCount } = useWishlist();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Current location INCLUDING query params, so /products,
-  // /products?category=balto and /products?category=scrubs each
-  // highlight only their own nav link.
+  // Current location INCLUDING query params, so /products and
+  // /products?discount=1 each highlight only their own nav link.
   const query = searchParams.toString();
   const currentPath = query ? `${pathname}?${query}` : pathname;
 
@@ -91,13 +89,16 @@ export function Header() {
           aria-label={`${SITE.name} — الرئيسية`}
         >
           <Image
-            src="/logo-official.jpg"
+            src="/bitora-logo.png"
             alt={`شعار ${SITE.name}`}
-            width={56}
-            height={41}
-            className="h-10 w-auto rounded-md object-cover"
+            width={44}
+            height={44}
+            className="size-10 rounded-lg object-contain"
             priority
           />
+          <span className="ms-2 text-xl font-extrabold tracking-tight text-ink">
+            {SITE.name}
+          </span>
         </Link>
 
         {/* Center navigation (desktop) */}
@@ -208,13 +209,18 @@ export function Header() {
             aria-label="قائمة الجوال"
           >
             <div className="mb-3 flex items-center justify-between">
-              <Image
-                src="/logo-official.jpg"
-                alt={SITE.name}
-                width={52}
-                height={38}
-                className="h-11 w-auto rounded-md object-cover"
-              />
+              <span className="flex items-center gap-2">
+                <Image
+                  src="/bitora-logo.png"
+                  alt={SITE.name}
+                  width={40}
+                  height={40}
+                  className="size-10 rounded-lg object-contain"
+                />
+                <span className="text-lg font-extrabold tracking-tight text-ink">
+                  {SITE.name}
+                </span>
+              </span>
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}

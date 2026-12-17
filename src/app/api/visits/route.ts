@@ -50,39 +50,21 @@ export async function POST(request: Request) {
 
   const supabase = await createSupabaseServerClient();
 
-  if (data.event === "start") {
-    const { error } = await supabase.from("site_visits").upsert(
-      {
-        visit_id: data.visitId,
-        visitor_id: data.visitorId,
-        landing_path: data.landingPath ?? null,
-        referrer: data.referrer ?? null,
-        duration_seconds: 0,
-        entered_at: new Date().toISOString(),
-        last_seen_at: new Date().toISOString(),
-      },
-      { onConflict: "visit_id", ignoreDuplicates: true }
-    );
-    if (error) {
-      console.error("[visits] start failed:", error.message);
-      return NextResponse.json({ error: "db error" }, { status: 500 });
-    }
-    return NextResponse.json({ ok: true });
-  }
-
-  // "beat": only ever moves duration forward (client retries / clock
-  // skew must not shrink a stored duration).
-  const { error } = await supabase
-    .from("site_visits")
-    .update({
-      duration_seconds: data.durationSeconds,
-      last_seen_at: new Date().toISOString(),
-    })
-    .eq("visit_id", data.visitId)
-    .lt("duration_seconds", data.durationSeconds);
+  // Runs through a SECURITY DEFINER RPC: anon intentionally has no
+  // SELECT policy on site_visits, so direct PostgREST insert/update
+  // cannot resolve conflicts or filter columns. The RPC handles both
+  // "start" (idempotent insert) and "beat" (monotonic duration move).
+  const { error } = await supabase.rpc("track_visit", {
+    p_event: data.event,
+    p_visit_id: data.visitId,
+    p_visitor_id: data.visitorId,
+    p_duration_seconds: data.durationSeconds,
+    p_landing_path: data.landingPath ?? null,
+    p_referrer: data.referrer ?? null,
+  });
 
   if (error) {
-    console.error("[visits] beat failed:", error.message);
+    console.error(`[visits] ${data.event} failed:`, error.message);
     return NextResponse.json({ error: "db error" }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
