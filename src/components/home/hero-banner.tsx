@@ -1,17 +1,19 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import type { BannerSlide } from "@/lib/settings-shared";
 
 /**
  * Full-width homepage banner. Admin-managed images slide automatically
  * when there is more than one (pauses on hover, dots to switch).
  */
-export function HeroBanner({ images }: { images: string[] }) {
+export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const count = images.length;
+  const count = slides.length;
   const active = count > 0 ? index % count : 0;
 
   useEffect(() => {
@@ -35,19 +37,36 @@ export function HeroBanner({ images }: { images: string[] }) {
         className="flex transition-transform duration-700 ease-out"
         style={{ transform: `translateX(-${active * 100}%)` }}
       >
-        {images.map((src, i) => (
+        {slides.map((slide, i) => (
           <div
-            key={`${src}-${i}`}
+            key={`${slide.image}-${i}`}
             className="relative aspect-[16/9] w-full shrink-0 sm:aspect-[5/2] lg:aspect-[3/1]"
           >
-            <Image
-              src={src}
-              alt={`بانر bitora ${i + 1}`}
-              fill
-              priority={i === 0}
-              sizes="(max-width: 1280px) 100vw, 1216px"
-              className="object-cover"
-            />
+            {slide.link ? (
+              <Link
+                href={slide.link}
+                className="absolute inset-0 block"
+                aria-label={`بانر bitora ${i + 1}`}
+              >
+                <Image
+                  src={slide.image}
+                  alt={`بانر bitora ${i + 1}`}
+                  fill
+                  priority={i === 0}
+                  sizes="(max-width: 1280px) 100vw, 1216px"
+                  className="object-cover"
+                />
+              </Link>
+            ) : (
+              <Image
+                src={slide.image}
+                alt={`بانر bitora ${i + 1}`}
+                fill
+                priority={i === 0}
+                sizes="(max-width: 1280px) 100vw, 1216px"
+                className="object-cover"
+              />
+            )}
           </div>
         ))}
       </div>
@@ -59,7 +78,7 @@ export function HeroBanner({ images }: { images: string[] }) {
             aria-hidden
           />
           <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
-            {images.map((_, i) => (
+            {slides.map((_, i) => (
               <button
                 key={i}
                 type="button"

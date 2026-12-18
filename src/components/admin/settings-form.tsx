@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   ImagePlus,
+  Plus,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
@@ -17,13 +18,28 @@ import { saveSettingsAction } from "@/actions/admin/settings";
 import { verifyOperationPasswordAction } from "@/actions/admin/security";
 import { compressImageFile } from "@/lib/image-resize";
 import { cn } from "@/lib/utils";
+import { GOVERNORATES } from "@/lib/constants";
+import { formatPrice } from "@/lib/format";
+import {
+  SHIPPING_MODES,
+  SHIPPING_MODE_LABELS,
+  type ShippingMode,
+} from "@/lib/shipping";
 import {
   HOME_SECTION_IDS,
   HOME_SECTION_LABELS,
+  type BannerSlide,
   type HomeSectionSetting,
   type StoreSettings,
 } from "@/lib/settings-shared";
 import type { SettingsFormState } from "@/lib/checkout-types";
+import { slugify } from "@/lib/slugify";
+import {
+  MAX_SUPPLIER_PLATFORMS,
+  PLATFORM_LABEL_MAX_LENGTH,
+  PLATFORM_VALUE_MAX_LENGTH,
+  type SupplierPlatform,
+} from "@/lib/platforms";
 
 const INITIAL_STATE: SettingsFormState = { status: "idle" };
 
@@ -83,7 +99,108 @@ function Switch({
   );
 }
 
-export function SettingsForm({ initial }: { initial: StoreSettings }) {
+type ProductOption = { id: string; name: string; slug: string };
+type BannerLinkMode = "none" | "product" | "custom";
+type BannerDraft = { image: string; link: string; linkMode: BannerLinkMode };
+
+function productLinkFor(slug: string): string {
+  return `/products/${slug}`;
+}
+
+function isProductLink(link: string, productSlugs: Set<string>): boolean {
+  if (!link.startsWith("/products/")) return false;
+  const slug = link.slice("/products/".length).split(/[?#]/)[0] ?? "";
+  return slug.length > 0 && productSlugs.has(slug);
+}
+
+function toBannerDraft(
+  slide: BannerSlide,
+  productSlugs: Set<string>
+): BannerDraft {
+  const link = slide.link ?? "";
+  if (!link) return { image: slide.image, link: "", linkMode: "none" };
+  return {
+    image: slide.image,
+    link,
+    linkMode: isProductLink(link, productSlugs) ? "product" : "custom",
+  };
+}
+
+function BannerLinkFields({
+  linkMode,
+  link,
+  products,
+  onModeChange,
+  onLinkChange,
+}: {
+  linkMode: BannerLinkMode;
+  link: string;
+  products: ProductOption[];
+  onModeChange: (mode: BannerLinkMode) => void;
+  onLinkChange: (link: string) => void;
+}) {
+  const hasCurrentProduct = products.some(
+    (product) => productLinkFor(product.slug) === link
+  );
+
+  return (
+    <div className="space-y-1.5">
+      <select
+        aria-label="نوع رابط البانر"
+        value={linkMode}
+        onChange={(e) => onModeChange(e.target.value as BannerLinkMode)}
+        className="input-base h-9 px-2.5 py-1.5 text-xs"
+      >
+        <option value="none">بدون رابط (صورة فقط)</option>
+        <option value="product" disabled={products.length === 0}>
+          فتح منتج من المتجر
+        </option>
+        <option value="custom">رابط مخصص</option>
+      </select>
+
+      {linkMode === "product" ? (
+        <select
+          aria-label="اختر المنتج المرتبط بالبانر"
+          value={link}
+          onChange={(e) => onLinkChange(e.target.value)}
+          className="input-base h-9 px-2.5 py-1.5 text-xs"
+        >
+          {!hasCurrentProduct ? (
+            <option value={link}>
+              {link ? "منتج غير مدرج — اختر بديلًا" : "اختر المنتج"}
+            </option>
+          ) : null}
+          {products.map((product) => (
+            <option
+              key={product.id}
+              value={productLinkFor(product.slug)}
+            >
+              {product.name}
+            </option>
+          ))}
+        </select>
+      ) : linkMode === "custom" ? (
+        <input
+          type="text"
+          dir="ltr"
+          aria-label="رابط البانر المخصص"
+          value={link}
+          onChange={(e) => onLinkChange(e.target.value)}
+          placeholder="/products أو https://..."
+          className="input-base h-9 px-2.5 py-1.5 text-left text-xs"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function SettingsForm({
+  initial,
+  products,
+}: {
+  initial: StoreSettings;
+  products: ProductOption[];
+}) {
   const [state, formAction, isPending] = useActionState(
     saveSettingsAction,
     INITIAL_STATE
@@ -104,18 +221,93 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
   const [shippingNote, setShippingNote] = useState(initial.shippingNote);
   const [metaPixelId, setMetaPixelId] = useState(initial.metaPixelId ?? "");
 
+  // Shipping settings
+  const [shippingMode, setShippingMode] = useState<ShippingMode>(
+    initial.shipping.mode
+  );
+  const [shippingFee, setShippingFee] = useState(
+    String(initial.shipping.flatFee)
+  );
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState(
+    String(initial.shipping.freeShippingThreshold)
+  );
+  // منصات التوريد (قابلة للإضافة/الحذف — تُستخدم في نموذج المنتج)
+  const [platformRows, setPlatformRows] = useState<
+    { key: string; value: string; label: string }[]
+  >(() =>
+    (initial.productPlatforms ?? []).map((platform, index) => ({
+      key: `platform-${index}-${platform.value}`,
+      value: platform.value,
+      label: platform.label,
+    }))
+  );
+  const [nextPlatformKey, setNextPlatformKey] = useState(
+    () => (initial.productPlatforms?.length ?? 0) + 1
+  );
+
+  function addPlatformRow() {
+    if (platformRows.length >= MAX_SUPPLIER_PLATFORMS) return;
+    setPlatformRows((prev) => [
+      ...prev,
+      { key: `platform-${nextPlatformKey}`, value: "", label: "" },
+    ]);
+    setNextPlatformKey((key) => key + 1);
+  }
+
+  function updatePlatformRow(
+    index: number,
+    patch: Partial<{ value: string; label: string }>
+  ) {
+    setPlatformRows((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, ...patch } : row))
+    );
+  }
+
+  function removePlatformRow(index: number) {
+    setPlatformRows((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  const productPlatformsPayload: SupplierPlatform[] = platformRows
+    .map((row) => {
+      const label = row.label.trim();
+      const value = slugify(row.value.trim() || label);
+      return { value, label };
+    })
+    .filter((row) => row.value.length > 0 && row.label.length > 0);
+
+  const [governorateFees, setGovernorateFees] = useState<
+    Record<string, string>
+  >(() =>
+    Object.fromEntries(
+      GOVERNORATES.map((g) => [
+        g,
+        initial.shipping.governorateFees[g] !== undefined
+          ? String(initial.shipping.governorateFees[g])
+          : "",
+      ])
+    )
+  );
+
   const [homeSections, setHomeSections] = useState<HomeSectionSetting[]>(
     initial.homeSections.length > 0
       ? initial.homeSections
       : HOME_SECTION_IDS.map((id) => ({ id, enabled: true }))
   );
 
-  // بانر الصفحة الرئيسية (صور متعددة)
-  const [bannerImages, setBannerImages] = useState<string[]>(
-    initial.bannerImages ?? []
+  // بانر الصفحة الرئيسية (صور متعددة مع رابط اختياري لكل صورة)
+  const productSlugs = new Set(products.map((product) => product.slug));
+  const [bannerDrafts, setBannerDrafts] = useState<BannerDraft[]>(() =>
+    (initial.bannerImages ?? []).map((slide) =>
+      toBannerDraft(slide, productSlugs)
+    )
   );
   const [pendingBanners, setPendingBanners] = useState<
-    { file: File; preview: string }[]
+    {
+      file: File;
+      preview: string;
+      link: string;
+      linkMode: BannerLinkMode;
+    }[]
   >([]);
   const bannerInputRef = useRef<HTMLInputElement>(null);
 
@@ -136,6 +328,8 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
     const next = compressed.map((file) => ({
       file,
       preview: URL.createObjectURL(file),
+      link: "",
+      linkMode: "none" as BannerLinkMode,
     }));
     setPendingBanners((prev) => [...prev, ...next]);
   }
@@ -146,6 +340,53 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
       if (target) URL.revokeObjectURL(target.preview);
       return prev.filter((_, i) => i !== index);
     });
+  }
+
+  function linkForMode(mode: BannerLinkMode, currentLink: string): string {
+    if (mode === "none") return "";
+    if (mode === "product") {
+      const slug = isProductLink(currentLink, productSlugs)
+        ? currentLink.slice("/products/".length).split(/[?#]/)[0]
+        : products[0]?.slug;
+      return slug ? productLinkFor(slug) : "";
+    }
+    // custom — keep a non-product link as a starting point
+    return isProductLink(currentLink, productSlugs) ? "" : currentLink;
+  }
+
+  function updateBannerDraft(index: number, patch: Partial<BannerDraft>) {
+    setBannerDrafts((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, ...patch } : item))
+    );
+  }
+
+  function changeBannerMode(index: number, mode: BannerLinkMode) {
+    setBannerDrafts((prev) =>
+      prev.map((item, i) =>
+        i === index
+          ? { ...item, linkMode: mode, link: linkForMode(mode, item.link) }
+          : item
+      )
+    );
+  }
+
+  function updatePendingLink(
+    index: number,
+    patch: Partial<{ link: string; linkMode: BannerLinkMode }>
+  ) {
+    setPendingBanners((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, ...patch } : item))
+    );
+  }
+
+  function changePendingMode(index: number, mode: BannerLinkMode) {
+    setPendingBanners((prev) =>
+      prev.map((item, i) =>
+        i === index
+          ? { ...item, linkMode: mode, link: linkForMode(mode, item.link) }
+          : item
+      )
+    );
   }
 
   // بطاقة العروض في قسم التصنيفات
@@ -221,7 +462,10 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
   // later save doesn't revert the images or re-upload the same files.
   useEffect(() => {
     if (state.status !== "success") return;
-    setBannerImages(state.bannerImages ?? []);
+    const slugs = new Set(products.map((product) => product.slug));
+    setBannerDrafts(
+      (state.bannerImages ?? []).map((slide) => toBannerDraft(slide, slugs))
+    );
     setPendingBanners((prev) => {
       prev.forEach((item) => URL.revokeObjectURL(item.preview));
       return [];
@@ -251,6 +495,32 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
     );
   }
 
+  // Only valid non-empty governorate fees are submitted as numbers.
+  const governorateFeesPayload: Record<string, number> = {};
+  for (const governorate of GOVERNORATES) {
+    const raw = (governorateFees[governorate] ?? "").trim();
+    if (!raw) continue;
+    const fee = Number(raw);
+    if (Number.isFinite(fee) && fee >= 0) {
+      governorateFeesPayload[governorate] = fee;
+    }
+  }
+  const parsedFlatFee = Number(shippingFee);
+  const flatFeeLabel =
+    Number.isFinite(parsedFlatFee) && parsedFlatFee >= 0
+      ? formatPrice(parsedFlatFee)
+      : formatPrice(0);
+
+  function fillAllGovernorates() {
+    setGovernorateFees((current) => {
+      const next: Record<string, string> = { ...current };
+      for (const governorate of GOVERNORATES) {
+        next[governorate] = shippingFee;
+      }
+      return next;
+    });
+  }
+
   return (
     <>
       <form action={formAction} className="space-y-6" noValidate>
@@ -269,8 +539,27 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
       <input
         suppressHydrationWarning
         type="hidden"
+        name="productPlatforms"
+        value={JSON.stringify(productPlatformsPayload)}
+      />
+      <input
+        suppressHydrationWarning
+        type="hidden"
         name="bannerImagesCurrent"
-        value={JSON.stringify(bannerImages)}
+        value={JSON.stringify(
+          bannerDrafts.map((slide) => ({
+            image: slide.image,
+            link: slide.link.trim() || null,
+          }))
+        )}
+      />
+      <input
+        suppressHydrationWarning
+        type="hidden"
+        name="pendingBannerLinks"
+        value={JSON.stringify(
+          pendingBanners.map((item) => item.link.trim() || null)
+        )}
       />
       <input
         suppressHydrationWarning
@@ -359,6 +648,218 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
               error={fieldErrors.maintenanceMessage}
               hint="تظهر للزوار في صفحة الصيانة"
             />
+          </section>
+
+          {/* Shipping */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div>
+              <h2 className="font-bold">إعدادات الشحن</h2>
+              <p className="mt-1 text-xs leading-6 text-muted">
+                اختر طريقة حساب الشحن: سعر موحد لكل الطلبات، أو سعر مختلف لكل
+                محافظة، أو شحن مجاني تمامًا. يمكنك أيضًا إلغاء الشحن المجاني
+                بالكامل.
+              </p>
+            </div>
+
+            <Select
+              label="طريقة حساب الشحن"
+              name="shippingMode"
+              value={shippingMode}
+              onChange={(e) => setShippingMode(e.target.value as ShippingMode)}
+              error={fieldErrors.shippingMode}
+              options={SHIPPING_MODES.map((mode) => ({
+                value: mode,
+                label: SHIPPING_MODE_LABELS[mode],
+              }))}
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Input
+                label="رسوم الشحن الموحدة (ج.م)"
+                name="shippingFee"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.5"
+                dir="ltr"
+                className="text-left"
+                value={shippingFee}
+                onChange={(e) => setShippingFee(e.target.value)}
+                error={fieldErrors.shippingFee}
+                hint={
+                  shippingMode === "free"
+                    ? "غير مستخدمة لأن الشحن مجاني حاليًا"
+                    : shippingMode === "governorates"
+                      ? "تُستخدم للمحافظات التي لم تُحدد لها رسوم"
+                      : "تُطبّق على كل الطلبات"
+                }
+              />
+              <Input
+                label="حد الشحن المجاني (ج.م)"
+                name="freeShippingThreshold"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="10"
+                dir="ltr"
+                className="text-left"
+                value={freeShippingThreshold}
+                onChange={(e) => setFreeShippingThreshold(e.target.value)}
+                error={fieldErrors.freeShippingThreshold}
+                hint="اكتب 0 لتعطيل الشحن المجاني تمامًا"
+              />
+            </div>
+
+            {shippingMode === "governorates" ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold">
+                    رسوم الشحن لكل محافظة (ج.م)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={fillAllGovernorates}
+                    className="cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-brand-line hover:bg-brand-soft"
+                  >
+                    ملء الكل بالرسوم الموحدة ({flatFeeLabel})
+                  </button>
+                </div>
+                <p className="text-xs leading-6 text-muted">
+                  اكتب رسوم كل محافظة — أي محافظة تُترك فارغة تُحسب عليها
+                  الرسوم الموحدة ({flatFeeLabel}).
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {GOVERNORATES.map((governorate) => (
+                    <label
+                      key={governorate}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-2"
+                    >
+                      <span className="truncate text-sm font-medium">
+                        {governorate}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.5"
+                        dir="ltr"
+                        aria-label={`رسوم الشحن لمحافظة ${governorate}`}
+                        placeholder={shippingFee || "0"}
+                        value={governorateFees[governorate] ?? ""}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setGovernorateFees((current) => ({
+                            ...current,
+                            [governorate]: value,
+                          }));
+                        }}
+                        className="h-9 w-24 shrink-0 rounded-md border border-line bg-white px-2 text-left text-sm font-semibold outline-none transition-colors focus:border-brand-ink focus:ring-2 focus:ring-brand/30"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <input
+              suppressHydrationWarning
+              type="hidden"
+              name="governorateFees"
+              value={JSON.stringify(governorateFeesPayload)}
+            />
+          </section>
+
+          {/* Supplier platforms */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-bold">منصات التوريد</h2>
+                <p className="mt-1 text-xs leading-6 text-muted">
+                  المنصات المتاحة في حقل «منصة التوريد» عند إضافة أو تعديل
+                  منتج. أضف منصاتك أو عدّل أسماءها — تاجر وصفقة موجودتان
+                  افتراضيًا. تغيير معرّف منصة مستخدمة في منتجات قديمة يجعل
+                  المنتجات تحتفظ بالمعرّف القديم.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addPlatformRow}
+                disabled={platformRows.length >= MAX_SUPPLIER_PLATFORMS}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink transition-colors hover:border-brand-line hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="size-4" aria-hidden />
+                إضافة منصة
+              </button>
+            </div>
+
+            {platformRows.length > 0 ? (
+              <div className="space-y-2.5">
+                {platformRows.map((row, index) => (
+                  <div
+                    key={row.key}
+                    className="grid items-end gap-2.5 rounded-lg border border-line bg-surface p-2.5 sm:grid-cols-[1fr_1fr_auto]"
+                  >
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`platform-label-${row.key}`}
+                        className="block text-xs font-medium text-ink"
+                      >
+                        اسم المنصة
+                      </label>
+                      <input
+                        id={`platform-label-${row.key}`}
+                        type="text"
+                        value={row.label}
+                        maxLength={PLATFORM_LABEL_MAX_LENGTH}
+                        onChange={(e) =>
+                          updatePlatformRow(index, { label: e.target.value })
+                        }
+                        placeholder="مثل: نون، أمازون، علي إكسبرس"
+                        className="input-base h-9 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`platform-value-${row.key}`}
+                        className="block text-xs font-medium text-ink"
+                      >
+                        المعرّف (اختياري)
+                      </label>
+                      <input
+                        id={`platform-value-${row.key}`}
+                        type="text"
+                        dir="ltr"
+                        value={row.value}
+                        maxLength={PLATFORM_VALUE_MAX_LENGTH}
+                        onChange={(e) =>
+                          updatePlatformRow(index, { value: e.target.value })
+                        }
+                        placeholder="يُنشأ تلقائيًا من الاسم"
+                        className="input-base h-9 px-2.5 py-1.5 text-left text-xs"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removePlatformRow(index)}
+                      className="grid size-9 cursor-pointer place-items-center rounded-lg border border-danger/30 bg-white text-danger transition-colors hover:bg-danger/10"
+                      aria-label={`حذف منصة ${row.label || index + 1}`}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-4 text-center text-xs leading-6 text-muted">
+                لا توجد منصات — أضف منصة واحدة على الأقل.
+              </p>
+            )}
+
+            {fieldErrors.productPlatforms ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {fieldErrors.productPlatforms}
+              </p>
+            ) : null}
           </section>
 
           {/* Home sections */}
@@ -464,59 +965,86 @@ export function SettingsForm({ initial }: { initial: StoreSettings }) {
               <p className="mt-1 text-xs leading-6 text-muted">
                 ارفع صور البانر اللي تظهر أعلى الصفحة الرئيسية بالعرض
                 الكامل — لو فيه أكتر من صورة بتتقلب تلقائيًا. المقاس المناسب
-                عريض (مثلاً 1600×600) — حتى 12 صورة.
+                عريض (مثلاً 1600×600) — حتى 12 صورة. لكل صورة تقدر تربط
+                منتجًا من المتجر أو رابطًا مخصصًا (اضغط على الصورة يفتح الرابط).
               </p>
             </div>
 
-            {bannerImages.length + pendingBanners.length > 0 ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {bannerImages.map((url, index) => (
+            {bannerDrafts.length + pendingBanners.length > 0 ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {bannerDrafts.map((slide, index) => (
                   <div
-                    key={`${url}-${index}`}
-                    className="relative aspect-[3/1] overflow-hidden rounded-lg border border-line bg-surface"
+                    key={`${slide.image}-${index}`}
+                    className="space-y-2 rounded-xl border border-line bg-surface p-2.5"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={url}
-                      alt={`صورة البانر ${index + 1}`}
-                      className="size-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBannerImages((prev) =>
-                          prev.filter((_, i) => i !== index)
-                        )
+                    <div className="relative aspect-[3/1] overflow-hidden rounded-lg border border-line bg-surface">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={slide.image}
+                        alt={`صورة البانر ${index + 1}`}
+                        className="size-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBannerDrafts((prev) =>
+                            prev.filter((_, i) => i !== index)
+                          )
+                        }
+                        className="absolute top-2 end-2 grid size-8 cursor-pointer place-items-center rounded-full border border-danger/30 bg-white/95 text-danger shadow-sm transition-colors hover:bg-danger/10"
+                        aria-label={`حذف صورة البانر ${index + 1}`}
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                    <BannerLinkFields
+                      linkMode={slide.linkMode}
+                      link={slide.link}
+                      products={products}
+                      onModeChange={(mode) =>
+                        changeBannerMode(index, mode)
                       }
-                      className="absolute top-2 end-2 grid size-8 cursor-pointer place-items-center rounded-full border border-danger/30 bg-white/95 text-danger shadow-sm transition-colors hover:bg-danger/10"
-                      aria-label={`حذف صورة البانر ${index + 1}`}
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
+                      onLinkChange={(link) =>
+                        updateBannerDraft(index, { link })
+                      }
+                    />
                   </div>
                 ))}
                 {pendingBanners.map((item, index) => (
                   <div
                     key={`${item.preview}-${index}`}
-                    className="relative aspect-[3/1] overflow-hidden rounded-lg border border-dashed border-brand-line bg-surface"
+                    className="space-y-2 rounded-xl border border-dashed border-brand-line bg-surface p-2.5"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={item.preview}
-                      alt={`صورة بانر جديدة ${index + 1}`}
-                      className="size-full object-cover"
+                    <div className="relative aspect-[3/1] overflow-hidden rounded-lg border border-dashed border-brand-line bg-surface">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.preview}
+                        alt={`صورة بانر جديدة ${index + 1}`}
+                        className="size-full object-cover"
+                      />
+                      <span className="absolute top-2 start-2 rounded-md bg-brand px-2 py-0.5 text-[10px] font-bold text-ink">
+                        جديدة
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removePendingBanner(index)}
+                        className="absolute top-2 end-2 grid size-8 cursor-pointer place-items-center rounded-full border border-danger/30 bg-white/95 text-danger shadow-sm transition-colors hover:bg-danger/10"
+                        aria-label={`حذف صورة البانر الجديدة ${index + 1}`}
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                    <BannerLinkFields
+                      linkMode={item.linkMode}
+                      link={item.link}
+                      products={products}
+                      onModeChange={(mode) =>
+                        changePendingMode(index, mode)
+                      }
+                      onLinkChange={(link) =>
+                        updatePendingLink(index, { link })
+                      }
                     />
-                    <span className="absolute top-2 start-2 rounded-md bg-brand px-2 py-0.5 text-[10px] font-bold text-ink">
-                      جديدة
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removePendingBanner(index)}
-                      className="absolute top-2 end-2 grid size-8 cursor-pointer place-items-center rounded-full border border-danger/30 bg-white/95 text-danger shadow-sm transition-colors hover:bg-danger/10"
-                      aria-label={`حذف صورة البانر الجديدة ${index + 1}`}
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
                   </div>
                 ))}
               </div>

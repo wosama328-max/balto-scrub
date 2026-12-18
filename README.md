@@ -12,6 +12,8 @@ A production-ready Arabic RTL dropshipping storefront: guest checkout with cash-
 - General dropshipping landing page: hero, categories, best sellers, new arrivals, why-bitora, CTA
 - General categories seeded: الإلكترونيات، المنزل والمطبخ، الموضة، الجمال والعناية، الرياضة، مستلزمات الأطفال، أدوات ومتفرقات (+ العروض)
 - Products listing with category filter chips + product details (gallery, colors, options, stock states, attributes)
+- **Color-linked gallery**: each product color can be linked to specific images; choosing a color updates the gallery (and cart thumbnail/checkout quote) to that color's images, falling back to all images when the color has no linked images
+- **Homepage banner links**: each banner slide can open a storefront product (`/products/{slug}`), a custom internal/external link, or no link at all
 - Single-option products (e.g. `قياسي`) skip the option picker and add directly to the cart
 - Product cards with inline option selection and **أضف للسلة**
 - Honest reviews section (empty state until real reviews exist — no fabricated content)
@@ -27,13 +29,13 @@ A production-ready Arabic RTL dropshipping storefront: guest checkout with cash-
 - **Sourcing & profit on every order**: each order item snapshots the supplier platform (تاجر / صفقة), real cost price, and supplier link at order time; order details show per-item cost/profit and total order profit
 - Products management:
   - create / edit / delete, activate / deactivate, feature toggle, category, options + stock, colors, attributes
-  - **dropshipping sourcing fields**: supplier platform (`tajer` / `safqa`), real cost price, supplier URL (optional), supplier notes (optional)
+  - **dropshipping sourcing fields**: supplier platform (admin-managed list — defaults: `tajer` تاجر / `safqa` صفقة, plus any platforms you add from `/admin/settings`), real cost price, supplier URL (optional), supplier notes (optional)
   - **automatic profit preview** in the product form: profit = selling price − cost price, margin % = profit ÷ selling price
   - products list shows platform badge, cost, profit and margin %
   - **manual display order** (move up/down = storefront order)
 - Categories management: add / edit / delete / hide / reorder
-- **Settings page** (`/admin/settings`): maintenance mode, announcement bar, contact info, shipping note, home sections manager, hero/offers images, **Meta Pixel ID**
-- Image management: upload (multi), delete, reorder — stored in Supabase Storage
+- **Settings page** (`/admin/settings`): maintenance mode, announcement bar, contact info, shipping note, **shipping settings** (flat fee / per-governorate fees / free shipping for everyone + free-shipping threshold), **supplier platforms** (add/edit/remove the platforms shown in the product sourcing form), home sections manager, hero/offers images, **Meta Pixel ID**, and **per-banner links** (link each banner slide to a product, a custom path/URL, or none)
+- Image management: upload (multi), delete, reorder — stored in Supabase Storage; **link existing or newly uploaded images to a product color** so the product page filters images by the selected color
 - **Product videos**: upload up to 3 videos per product (MP4/WebM, 50 MB each) and reorder/delete them
 - **Analytics dashboard** (`/admin/analytics`): visitors/sessions, pageviews, bounce rate, average visit & page duration, scroll depth, product views (unique visitors + time on product), cart/wishlist/checkout funnel, purchases + revenue, top products, traffic sources & campaigns (UTM / `fbclid` / `gclid`), devices/browsers/OS, top pages, event breakdown, and per-session details (`?days=7|14|30|90`)
 
@@ -161,8 +163,11 @@ In the Supabase dashboard → **SQL Editor**, run in order:
 8. `sql/08_bitora_dropshipping.sql` — **required**: `product_sourcing` (admin-only RLS), `order_items` sourcing snapshot columns, general categories, 8-arg `create_order` with `BT-` order numbers + sourcing snapshot, `admin_dashboard_stats` with `total_cost`/`total_profit`, and `track_order` accepting `BT-` and legacy `BS-`
 9. `sql/09_product_videos.sql` — `product_videos` table + RLS (public read, admin write)
 10. `sql/10_analytics.sql` — **required for analytics/Meta**: `analytics_pageviews` + `analytics_events`, extra attribution/device columns on `site_visits`, and the `track_visit_start` / `track_visit_beat` / `track_pageview` / `track_analytics_event` / `admin_analytics_overview` / `admin_analytics_sessions` RPCs
+11. `sql/11_shipping_settings.sql` — **required for configurable shipping**: recreates `create_order` to read admin shipping settings (`shipping_mode`, `shipping_fee`, `free_shipping_threshold`, `governorate_fees`) and drops the legacy 7-arg overload so every order uses the same shipping calculation
+12. `sql/12_product_image_color.sql` — **required for color-linked images**: adds `product_images.color` + index so images can be linked to a product color
+13. `sql/13_supplier_platforms.sql` — **required for custom supplier platforms**: replaces the hard-coded `platform in ('tajer','safqa')` check on `product_sourcing` with a generic non-empty check so platforms added in `/admin/settings` can be saved
 
-> **Upgrading an existing database?** All SQL files are idempotent. At minimum re-run `sql/08_bitora_dropshipping.sql` so the sourcing table, order snapshots, `BT-` numbering, profit stats and updated RPCs are active. Re-run `sql/01_schema.sql` too if you want the full schema updated for fresh installs.
+> **Upgrading an existing database?** All SQL files are idempotent. At minimum re-run `sql/08_bitora_dropshipping.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql` and `sql/13_supplier_platforms.sql` so the sourcing table, order snapshots, `BT-` numbering, profit stats, admin-controlled shipping RPCs, per-color product images and custom supplier platforms are active. Re-run `sql/01_schema.sql` too if you want the full schema updated for fresh installs.
 
 **Maintenance password:** the maintenance switch on `/admin/settings` asks
 for a password. You set it yourself in the SQL editor:
@@ -268,7 +273,7 @@ npm run dev        # http://localhost:3000
 3. Set the environment variables from `.env.example` in **Project → Settings → Environment Variables** (Production + Preview). Use the production `NEXT_PUBLIC_SITE_URL`.
 4. Deploy. `npm run build` runs automatically.
 5. Post-deploy checklist:
-   - Run `sql/08_bitora_dropshipping.sql`, `sql/09_product_videos.sql` and `sql/10_analytics.sql` (and the earlier SQL files for a fresh DB).
+   - Run `sql/08_bitora_dropshipping.sql`, `sql/09_product_videos.sql`, `sql/10_analytics.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql` and `sql/13_supplier_platforms.sql` (and the earlier SQL files for a fresh DB).
    - Place a test order → verify it appears in `/admin/orders`, starts with `BT-`, and both the Resend email and Telegram message arrive.
    - Verify sourcing cost/profit appears in `/admin/products`, `/admin/orders/[id]` and `/admin`.
    - Verify `https://your-domain/sitemap.xml` and `/robots.txt`.

@@ -8,18 +8,18 @@ import { QuantitySelector } from "@/components/ui/quantity-selector";
 import { useToast } from "@/components/ui/toast";
 import { cartStore } from "@/lib/cart/store";
 import { trackAnalyticsEvent } from "@/lib/analytics/client";
+import { pickImageForColor } from "@/lib/product-colors";
+import { useProductColor } from "@/components/products/product-color-context";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
-import type { ProductSummary } from "@/lib/db/types";
+import type { ProductDetails } from "@/lib/db/types";
 
-export function AddToCartPanel({ product }: { product: ProductSummary }) {
+export function AddToCartPanel({ product }: { product: ProductDetails }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { selectedColor, setSelectedColor } = useProductColor();
   const [selectedSize, setSelectedSize] = useState<string | null>(
     product.sizes.length === 1 ? product.sizes[0]!.size : null
-  );
-  const [selectedColor, setSelectedColor] = useState<string | null>(
-    product.colors[0]?.name ?? null
   );
   const [quantity, setQuantity] = useState(1);
   const [sizeError, setSizeError] = useState(false);
@@ -46,7 +46,9 @@ export function AddToCartPanel({ product }: { product: ProductSummary }) {
       productId: product.id,
       slug: product.slug,
       name: product.name,
-      image: product.imageUrl,
+      image:
+        pickImageForColor(product.images, selectedColor)?.url ??
+        product.imageUrl,
       size: selected.size,
       color: selectedColor,
       price: product.price,

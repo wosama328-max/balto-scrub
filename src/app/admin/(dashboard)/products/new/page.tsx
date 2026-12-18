@@ -2,11 +2,15 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ProductForm } from "@/components/admin/product-form";
 import { getCategories } from "@/lib/db/categories";
+import { getStoreSettings } from "@/lib/db/settings";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminNewProductPage() {
-  const categories = await getCategories();
+  const [categories, settings] = await Promise.all([
+    getCategories(),
+    getStoreSettings(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -24,7 +28,11 @@ export default async function AdminNewProductPage() {
         </p>
       </header>
 
-      <ProductForm mode="create" categories={categories} />
+      <ProductForm
+        mode="create"
+        categories={categories}
+        platforms={settings.productPlatforms}
+      />
     </div>
   );
 }

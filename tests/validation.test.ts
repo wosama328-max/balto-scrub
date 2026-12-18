@@ -288,25 +288,30 @@ describe("product form schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects a missing or unknown sourcing platform", () => {
+  it("rejects a missing or malformed sourcing platform", () => {
     expect(
       productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "" }).success
     ).toBe(false);
     expect(
-      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "amazon" })
+      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "bad platform!" })
         .success
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        platform: "a".repeat(41),
+      }).success
     ).toBe(false);
   });
 
-  it("accepts both dropshipping platforms", () => {
-    expect(
-      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "tajer" })
-        .success
-    ).toBe(true);
-    expect(
-      productFormSchema.safeParse({ ...VALID_PRODUCT, platform: "safqa" })
-        .success
-    ).toBe(true);
+  it("accepts built-in and custom admin-defined platforms", () => {
+    for (const platform of ["tajer", "safqa", "noon", "نون", "my_store-2"]) {
+      const result = productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        platform,
+      });
+      expect(result.success, platform).toBe(true);
+    }
   });
 
   it("rejects a negative or missing cost price", () => {

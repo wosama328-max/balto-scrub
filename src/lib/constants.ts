@@ -1,4 +1,4 @@
-import type { OrderStatus, ProductPlatform } from "@/lib/db/types";
+import type { OrderStatus } from "@/lib/db/types";
 
 export const SITE = {
   name: "bitora",
@@ -29,26 +29,6 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 
 /** Order numbers look like BT-100001 (legacy orders may start with BS-) */
 export const ORDER_NUMBER_PATTERN = /^(BS|BT)-\d{6}$/;
-
-/** Dropshipping source platforms (admin-only information) */
-export const PLATFORMS: Record<
-  ProductPlatform,
-  { label: string; badgeClass: string }
-> = {
-  tajer: {
-    label: "تاجر",
-    badgeClass: "border-info/30 bg-info/10 text-info",
-  },
-  safqa: {
-    label: "صفقة",
-    badgeClass: "border-warning/40 bg-warning/10 text-warning",
-  },
-};
-
-export const PLATFORM_OPTIONS: { value: ProductPlatform; label: string }[] = [
-  { value: "tajer", label: "تاجر" },
-  { value: "safqa", label: "صفقة" },
-];
 
 /** Egyptian governorates (27) */
 export const GOVERNORATES = [

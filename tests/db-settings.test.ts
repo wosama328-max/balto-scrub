@@ -56,8 +56,8 @@ describe("getStoreSettings", () => {
     expect(settings.storePhone).toBe("01012345678");
     expect(settings.whatsapp).toBeNull();
     expect(settings.bannerImages).toEqual([
-      "https://x.test/b1.jpg",
-      "https://x.test/b2.jpg",
+      { image: "https://x.test/b1.jpg", link: null },
+      { image: "https://x.test/b2.jpg", link: null },
     ]);
     expect(settings.homeCategoriesCount).toBe(8);
     expect(settings.offersEnabled).toBe(false);
@@ -109,6 +109,28 @@ describe("getStoreSettings", () => {
     expect(settings.bannerImages).toEqual([]);
   });
 
+  it("reads banner slides with links and sanitizes unsafe links", async () => {
+    const settings = await read([
+      {
+        key: "banner_images",
+        value: [
+          { image: "https://x.test/a.jpg", link: "/products/foo" },
+          { image: "https://x.test/b.jpg", link: "https://example.com/sale" },
+          { image: "https://x.test/c.jpg", link: "javascript:alert(1)" },
+          { image: "https://x.test/d.jpg", link: "//evil.test" },
+          { image: "https://x.test/e.jpg" },
+        ],
+      },
+    ]);
+    expect(settings.bannerImages).toEqual([
+      { image: "https://x.test/a.jpg", link: "/products/foo" },
+      { image: "https://x.test/b.jpg", link: "https://example.com/sale" },
+      { image: "https://x.test/c.jpg", link: null },
+      { image: "https://x.test/d.jpg", link: null },
+      { image: "https://x.test/e.jpg", link: null },
+    ]);
+  });
+
   it("discards corrupt home section rows", async () => {
     const settings = await read([
       {
@@ -124,6 +146,56 @@ describe("getStoreSettings", () => {
     expect(settings.homeSections.every((s) => s.enabled === true)).toBe(true);
   });
 
+  it("defaults shipping settings when no shipping keys are stored", async () => {
+    const settings = await read([]);
+    expect(settings.shipping).toEqual({
+      mode: "flat",
+      flatFee: 50,
+      freeShippingThreshold: 1000,
+      governorateFees: {},
+    });
+  });
+
+  it("reads stored shipping settings and sanitizes invalid values", async () => {
+    const settings = await read([
+      { key: "shipping_mode", value: "governorates" },
+      { key: "shipping_fee", value: 75 },
+      { key: "free_shipping_threshold", value: 0 },
+      {
+        key: "governorate_fees",
+        value: { القاهرة: 30, أسوان: "120", الجيزة: -5, سيئة: "x" },
+      },
+    ]);
+    expect(settings.shipping).toEqual({
+      mode: "governorates",
+      flatFee: 75,
+      freeShippingThreshold: 0,
+      governorateFees: { القاهرة: 30, أسوان: 120 },
+    });
+  });
+
+  it("falls back on invalid shipping mode and negative fees", async () => {
+    const settings = await read([
+      { key: "shipping_mode", value: "teleport" },
+      { key: "shipping_fee", value: -50 },
+      { key: "free_shipping_threshold", value: "abc" },
+      { key: "governorate_fees", value: "not-an-object" },
+    ]);
+    expect(settings.shipping).toEqual({
+      mode: "flat",
+      flatFee: 50,
+      freeShippingThreshold: 1000,
+      governorateFees: {},
+    });
+  });
+
+  it("caps the free-shipping threshold at the maximum allowed value", async () => {
+    const settings = await read([
+      { key: "free_shipping_threshold", value: 5_000_000 },
+    ]);
+    expect(settings.shipping.freeShippingThreshold).toBe(1_000_000);
+  });
+
   it("reads a valid Meta Pixel ID and ignores invalid ones", async () => {
     const valid = await read([
       { key: "meta_pixel_id", value: "123456789012345" },
@@ -135,5 +207,34 @@ describe("getStoreSettings", () => {
 
     const tooShort = await read([{ key: "meta_pixel_id", value: "12345" }]);
     expect(tooShort.metaPixelId).toBeNull();
+  });
+
+  it("reads custom supplier platforms and falls back to defaults", async () => {
+    const defaults = await read([]);
+    expect(defaults.productPlatforms).toEqual([
+      { value: "tajer", label: "تاجر" },
+      { value: "safqa", label: "صفقة" },
+    ]);
+
+    const custom = await read([
+      {
+        key: "product_platforms",
+        value: [
+          { value: "Tajer", label: "تاجر" },
+          { value: "noon", label: "نون" },
+          { value: "noon", label: "مكرر" },
+          { value: "bad value!", label: "سيئة" },
+        ],
+      },
+    ]);
+    expect(custom.productPlatforms).toEqual([
+      { value: "tajer", label: "تاجر" },
+      { value: "noon", label: "نون" },
+    ]);
+
+    const invalid = await read([
+      { key: "product_platforms", value: "not-an-array" },
+    ]);
+    expect(invalid.productPlatforms).toHaveLength(2);
   });
 });

@@ -12,8 +12,11 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
-/** Dropshipping supplier platform. */
-export type ProductPlatform = "tajer" | "safqa";
+/**
+ * Dropshipping supplier platform key. Defaults are `tajer` / `safqa`,
+ * and the admin can add more from /admin/settings (settings.product_platforms).
+ */
+export type ProductPlatform = string;
 
 export type CategoryRow = {
   id: string;
@@ -64,6 +67,7 @@ export type ProductImageRow = {
   product_id: string;
   storage_path: string;
   alt: string | null;
+  color: string | null;
   sort_order: number;
   created_at: string;
 };
@@ -129,6 +133,8 @@ export type ProductImageInfo = {
   url: string;
   storagePath: string;
   alt: string | null;
+  /** Related product_colors.name; null = generic image for every color. */
+  color: string | null;
   sortOrder: number;
 };
 

@@ -6,14 +6,16 @@ import {
   XCircle,
 } from "lucide-react";
 import { getStoreSettings, checkSettingsTableAdmin } from "@/lib/db/settings";
+import { getProductOptionsAdmin } from "@/lib/db/products";
 import { SettingsForm } from "@/components/admin/settings-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
-  const [settings, tableCheck] = await Promise.all([
+  const [settings, tableCheck, products] = await Promise.all([
     getStoreSettings(),
     checkSettingsTableAdmin(),
+    getProductOptionsAdmin().catch(() => []),
   ]);
 
   const capiEnabled = Boolean(process.env.META_CAPI_ACCESS_TOKEN?.trim());
@@ -99,7 +101,7 @@ export default async function AdminSettingsPage() {
         </Link>
       </div>
 
-      <SettingsForm initial={settings} />
+      <SettingsForm initial={settings} products={products} />
     </div>
   );
 }

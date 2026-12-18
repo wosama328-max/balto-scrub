@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getStoreSettings } from "@/lib/db/settings";
 import { STORAGE_BUCKET } from "@/lib/constants";
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -85,6 +86,16 @@ export async function saveProductAction(
     colorsParsed = [];
   }
 
+  let imageColorsParsed: unknown;
+  try {
+    imageColorsParsed = JSON.parse(String(formData.get("imageColors") ?? "[]"));
+  } catch {
+    imageColorsParsed = [];
+  }
+  const imageColors: unknown[] = Array.isArray(imageColorsParsed)
+    ? imageColorsParsed
+    : [];
+
   const oldPriceRaw = String(formData.get("oldPrice") ?? "").trim();
   const categoryRaw = String(formData.get("categoryId") ?? "").trim();
 
@@ -125,6 +136,36 @@ export async function saveProductAction(
   }
 
   const data = parsed.data;
+
+  // ---- platform must be one of the admin-configured supplier platforms ----
+  // The product's current platform stays valid even after it is removed
+  // from settings, so editing an old product does not force a change.
+  const settings = await getStoreSettings();
+  const allowedPlatforms = new Set(
+    settings.productPlatforms.map((platform) => platform.value.toLowerCase())
+  );
+  if (id) {
+    const { data: currentSourcing } = await supabase
+      .from("product_sourcing")
+      .select("platform")
+      .eq("product_id", id)
+      .maybeSingle();
+    const currentPlatform = (
+      currentSourcing as { platform?: unknown } | null
+    )?.platform;
+    if (typeof currentPlatform === "string" && currentPlatform.trim()) {
+      allowedPlatforms.add(currentPlatform.trim().toLowerCase());
+    }
+  }
+  if (!allowedPlatforms.has(data.platform.toLowerCase())) {
+    return {
+      status: "error",
+      message: "يرجى تصحيح الحقول المطلوبة",
+      fieldErrors: {
+        platform: "منصة التوريد غير متاحة — اختر منصة من الإعدادات",
+      },
+    };
+  }
 
   // ---- slug uniqueness ----
   let slugQuery = supabase.from("products").select("id").eq("slug", data.slug);
@@ -285,8 +326,12 @@ export async function saveProductAction(
 
     let sortOrder = (existingImages?.[0]?.sort_order ?? -1) + 1;
     let uploadFailures = 0;
+    const colorByName = new Map(
+      data.colors.map((c) => [c.name.trim().toLowerCase(), c.name.trim()])
+    );
 
-    for (const file of files) {
+    for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+      const file = files[fileIndex]!;
       const ext = EXT_BY_TYPE[file.type] ?? "jpg";
       const path = `products/${productId}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
 
@@ -303,10 +348,17 @@ export async function saveProductAction(
         continue;
       }
 
+      const rawColor =
+        typeof imageColors[fileIndex] === "string"
+          ? (imageColors[fileIndex] as string).trim().toLowerCase()
+          : "";
+      const color = rawColor ? colorByName.get(rawColor) ?? null : null;
+
       await supabase.from("product_images").insert({
         product_id: productId,
         storage_path: path,
         alt: data.name,
+        color,
         sort_order: sortOrder,
       });
       sortOrder += 1;
@@ -494,6 +546,52 @@ export async function deleteProductImageAction(
     .eq("id", imageId);
 
   if (error) return { ok: false, error: "تعذر حذف الصورة" };
+
+  revalidatePath(`/admin/products/${image.product_id}/edit`);
+  revalidatePath("/products");
+  return { ok: true };
+}
+
+/** Links/unlinks an existing product image to one of the product colors. */
+export async function setProductImageColorAction(
+  imageId: string,
+  color: string | null
+): Promise<ActionResult> {
+  const { supabase, authorized } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(imageId)) {
+    return { ok: false, error: "معرّف الصورة غير صحيح" };
+  }
+
+  const { data: image } = await supabase
+    .from("product_images")
+    .select("id, product_id")
+    .eq("id", imageId)
+    .maybeSingle();
+  if (!image) return { ok: false, error: "الصورة غير موجودة" };
+
+  const raw = typeof color === "string" ? color.trim() : "";
+  let storedColor: string | null = null;
+  if (raw) {
+    const { data: colors } = await supabase
+      .from("product_colors")
+      .select("name")
+      .eq("product_id", image.product_id);
+    const match = (colors ?? []).find(
+      (c: { name: string }) => c.name.trim().toLowerCase() === raw.toLowerCase()
+    ) as { name: string } | undefined;
+    if (!match) {
+      return { ok: false, error: "اللون غير مرتبط بهذا المنتج" };
+    }
+    storedColor = match.name.trim();
+  }
+
+  const { error } = await supabase
+    .from("product_images")
+    .update({ color: storedColor })
+    .eq("id", imageId);
+
+  if (error) return { ok: false, error: "تعذر تحديث لون الصورة" };
 
   revalidatePath(`/admin/products/${image.product_id}/edit`);
   revalidatePath("/products");

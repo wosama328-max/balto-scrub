@@ -1,12 +1,19 @@
-import { PLATFORMS } from "@/lib/constants";
+import {
+  platformBadgeClass,
+  platformLabel,
+  type SupplierPlatform,
+} from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 import type { ProductPlatform } from "@/lib/db/types";
 
 export function PlatformBadge({
   platform,
+  platforms = [],
   className,
 }: {
   platform: ProductPlatform | null | undefined;
+  /** Admin-configured supplier platforms (for labels + badge colors). */
+  platforms?: SupplierPlatform[];
   className?: string;
 }) {
   if (!platform) {
@@ -22,16 +29,15 @@ export function PlatformBadge({
     );
   }
 
-  const info = PLATFORMS[platform];
   return (
     <span
       className={cn(
         "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
-        info.badgeClass,
+        platformBadgeClass(platforms, platform),
         className
       )}
     >
-      {info.label}
+      {platformLabel(platforms, platform)}
     </span>
   );
 }

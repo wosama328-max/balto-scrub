@@ -88,21 +88,23 @@ export function CheckoutView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote]);
 
-  // Fetch server-authoritative prices/stock for the checkout summary.
+  // Fetch server-authoritative prices/stock/shipping for the summary.
+  // Re-quoted when the governorate changes (per-governorate fees).
   useEffect(() => {
     if (count === 0) {
       setQuoteLoading(false);
       return;
     }
     let cancelled = false;
-    setQuoteLoading(true);
+    if (!quote) setQuoteLoading(true);
     getCartQuoteAction(
       items.map((i) => ({
         productId: i.productId,
         size: i.size,
         color: i.color,
         quantity: i.quantity,
-      }))
+      })),
+      form.governorate || null
     )
       .then((result) => {
         if (cancelled) return;
@@ -130,7 +132,7 @@ export function CheckoutView() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count === 0]);
+  }, [count === 0, form.governorate]);
 
   if (count === 0) {
     return (
@@ -153,6 +155,11 @@ export function CheckoutView() {
   }
 
   const allAvailable = quote?.allAvailable ?? false;
+  // Per-governorate shipping isn't known until the customer picks one.
+  const pendingGovernorate = quote?.shippingPending ?? false;
+  const displayShippingFee = pendingGovernorate ? 0 : (quote?.shippingFee ?? 0);
+  const displayTotalBeforeDiscount =
+    quote && pendingGovernorate ? quote.subtotal : (quote?.total ?? 0);
 
   function update<K extends keyof FormState>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -379,7 +386,7 @@ export function CheckoutView() {
         <aside className="card-surface sticky top-24 p-6">
           <h2 className="text-lg font-bold">ملخص الطلب</h2>
 
-          {quoteLoading ? (
+          {quoteLoading && !quote ? (
             <div className="mt-5 space-y-3">
               {[0, 1].map((i) => (
                 <div key={i} className="flex gap-3">
@@ -473,15 +480,23 @@ export function CheckoutView() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted">الشحن</span>
-                <span
-                  className={
-                    quote.shippingFee === 0
-                      ? "font-semibold text-brand-ink"
-                      : "font-semibold"
-                  }
-                >
-                  {quote.shippingFee === 0 ? "مجاني 🎉" : formatPrice(quote.shippingFee)}
-                </span>
+                {pendingGovernorate ? (
+                  <span className="text-xs text-muted">
+                    يُحسب بعد اختيار المحافظة
+                  </span>
+                ) : (
+                  <span
+                    className={
+                      displayShippingFee === 0
+                        ? "font-semibold text-brand-ink"
+                        : "font-semibold"
+                    }
+                  >
+                    {displayShippingFee === 0
+                      ? "مجاني 🎉"
+                      : formatPrice(displayShippingFee)}
+                  </span>
+                )}
               </div>
               {appliedCoupon ? (
                 <div className="flex items-center justify-between">
@@ -508,7 +523,8 @@ export function CheckoutView() {
                   {formatPrice(
                     Math.max(
                       0,
-                      quote.total - (appliedCoupon?.discount ?? 0)
+                      displayTotalBeforeDiscount -
+                        (appliedCoupon?.discount ?? 0)
                     )
                   )}
                 </span>

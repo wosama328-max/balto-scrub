@@ -4,10 +4,20 @@ import {
   DEFAULT_HOME_SECTIONS,
   DEFAULT_SETTINGS,
   HOME_SECTION_IDS,
+  normalizeBannerSlides,
+  type BannerSlide,
   type HomeCategoriesCount,
   type HomeSectionSetting,
   type StoreSettings,
 } from "@/lib/settings-shared";
+import {
+  DEFAULT_SHIPPING_CONFIG,
+  MAX_FREE_SHIPPING_THRESHOLD,
+  normalizeGovernorateFees,
+  normalizeShippingAmount,
+  normalizeShippingMode,
+} from "@/lib/shipping";
+import { normalizePlatforms } from "@/lib/platforms";
 
 export {
   HOME_SECTION_IDS,
@@ -16,6 +26,7 @@ export {
   DEFAULT_SETTINGS,
 } from "@/lib/settings-shared";
 export type {
+  BannerSlide,
   HomeCategoriesCount,
   HomeSectionId,
   HomeSectionSetting,
@@ -72,13 +83,11 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
 
   // Homepage banner images: stored array wins (an empty array hides the
   // banner); a missing/invalid value falls back to the sample images.
-  let bannerImages: string[] = [...DEFAULT_SETTINGS.bannerImages];
-  const rawBanners = map.get("banner_images");
-  if (Array.isArray(rawBanners)) {
-    bannerImages = rawBanners
-      .filter((v): v is string => typeof v === "string")
-      .map((v) => v.trim())
-      .filter((v) => v.length > 0);
+  // Legacy plain-string arrays are upgraded to `{ image, link: null }`.
+  let bannerImages: BannerSlide[] = [...DEFAULT_SETTINGS.bannerImages];
+  const parsedBanners = normalizeBannerSlides(map.get("banner_images"));
+  if (parsedBanners !== null) {
+    bannerImages = parsedBanners;
   }
 
   // Homepage categories grid size: "all" (or anything invalid) means
@@ -95,6 +104,28 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
     rawMetaPixelId && /^\d{10,20}$/.test(rawMetaPixelId)
       ? rawMetaPixelId
       : null;
+
+  // Shipping: mode + flat fee + free-shipping threshold + per-governorate fees.
+  const shippingFee =
+    normalizeShippingAmount(map.get("shipping_fee")) ??
+    DEFAULT_SHIPPING_CONFIG.flatFee;
+  const freeShippingThreshold =
+    normalizeShippingAmount(
+      map.get("free_shipping_threshold"),
+      MAX_FREE_SHIPPING_THRESHOLD
+    ) ?? DEFAULT_SHIPPING_CONFIG.freeShippingThreshold;
+  const shipping = {
+    mode: normalizeShippingMode(map.get("shipping_mode")),
+    flatFee: shippingFee,
+    freeShippingThreshold,
+    governorateFees: normalizeGovernorateFees(map.get("governorate_fees")),
+  };
+
+  // Supplier platforms: admin-managed list; missing/invalid falls back
+  // to the built-in defaults (تاجر / صفقة).
+  const productPlatforms =
+    normalizePlatforms(map.get("product_platforms")) ??
+    DEFAULT_SETTINGS.productPlatforms.map((platform) => ({ ...platform }));
 
   return {
     maintenanceMode: bool("maintenance_mode", DEFAULT_SETTINGS.maintenanceMode),
@@ -115,6 +146,8 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
     offersEnabled: bool("offers_enabled", DEFAULT_SETTINGS.offersEnabled),
     offersImage: nullableStr("offers_image"),
     metaPixelId,
+    shipping,
+    productPlatforms,
   };
 }
 

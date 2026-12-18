@@ -1,8 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { useProductColor } from "@/components/products/product-color-context";
+import { imagesForColor } from "@/lib/product-colors";
 import { cn } from "@/lib/utils";
 import type { ProductImageInfo, ProductVideoInfo } from "@/lib/db/types";
 
@@ -24,9 +26,15 @@ export function ProductGallery({
   name: string;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const { selectedColor } = useProductColor();
+  const visibleImages = imagesForColor(images, selectedColor);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [selectedColor]);
 
   const media: GalleryMedia[] = [
-    ...images.map((image) => ({
+    ...visibleImages.map((image) => ({
       type: "image" as const,
       id: image.id,
       url: image.url,
@@ -69,7 +77,7 @@ export function ProductGallery({
             <video
               key={active.id}
               src={active.url}
-              poster={images[0]?.url}
+              poster={visibleImages[0]?.url}
               controls
               playsInline
               preload="metadata"

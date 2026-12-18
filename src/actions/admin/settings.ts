@@ -5,7 +5,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { STORAGE_BUCKET } from "@/lib/constants";
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_SIZE_BYTES } from "@/lib/validation/product";
 import { settingsSchema } from "@/lib/validation/settings";
+import { normalizeGovernorateFees } from "@/lib/shipping";
 import type { SettingsFormState } from "@/lib/checkout-types";
+import type { BannerSlide } from "@/lib/settings-shared";
 
 const EXT_BY_TYPE: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -63,6 +65,35 @@ function storagePathFromUrl(url: string): string | null {
 }
 
 /**
+ * Parses the kept banner slides submitted by the form. Legacy plain URL
+ * strings are accepted as `{ image, link: null }`. Links are left raw so
+ * the settings schema can report an invalid link as a field error.
+ */
+function parseKeptBannerSlides(value: unknown): BannerSlide[] {
+  if (!Array.isArray(value)) return [];
+  const slides: BannerSlide[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      const image = item.trim();
+      if (image.length > 0) slides.push({ image, link: null });
+      continue;
+    }
+    if (item && typeof item === "object") {
+      const record = item as { image?: unknown; link?: unknown };
+      const image =
+        typeof record.image === "string" ? record.image.trim() : "";
+      if (!image) continue;
+      const link =
+        typeof record.link === "string" && record.link.trim().length > 0
+          ? record.link.trim()
+          : null;
+      slides.push({ image, link });
+    }
+  }
+  return slides;
+}
+
+/**
  * Saves the store settings (key/value rows in public.settings).
  * Applies immediately: the storefront is dynamic and reads settings
  * on every request.
@@ -100,12 +131,42 @@ export async function saveSettingsAction(
   } catch {
     bannerImagesParsed = [];
   }
-  const keptBannerImages = Array.isArray(bannerImagesParsed)
-    ? bannerImagesParsed
-        .filter((v): v is string => typeof v === "string")
-        .map((v) => v.trim())
-        .filter((v) => v.length > 0)
+  const keptBannerSlides = parseKeptBannerSlides(bannerImagesParsed);
+
+  // Links for newly uploaded banner files (aligned by upload order).
+  let pendingBannerLinksParsed: unknown;
+  try {
+    pendingBannerLinksParsed = JSON.parse(
+      String(formData.get("pendingBannerLinks") ?? "[]")
+    );
+  } catch {
+    pendingBannerLinksParsed = [];
+  }
+  const pendingBannerLinks: unknown[] = Array.isArray(pendingBannerLinksParsed)
+    ? pendingBannerLinksParsed
     : [];
+
+  // Supplier platforms (JSON array submitted by the form). When the field
+  // is omitted entirely, the schema default (تاجر / صفقة) applies.
+  const rawPlatformsField = formData.get("productPlatforms");
+  let productPlatformsParsed: unknown;
+  if (rawPlatformsField !== null) {
+    try {
+      productPlatformsParsed = JSON.parse(String(rawPlatformsField));
+    } catch {
+      productPlatformsParsed = [];
+    }
+  }
+
+  // Per-governorate shipping fees (JSON object submitted by the form).
+  let governorateFeesParsed: unknown;
+  try {
+    governorateFeesParsed = JSON.parse(
+      String(formData.get("governorateFees") ?? "{}")
+    );
+  } catch {
+    governorateFeesParsed = {};
+  }
 
   // ---- offers card image: new upload wins; otherwise keep/remove current ----
   const uploadedPaths: string[] = [];
@@ -135,8 +196,9 @@ export async function saveSettingsAction(
   }
 
   // ---- homepage banner images: kept existing + newly uploaded ----
-  const uploadedBannerUrls: string[] = [];
+  const uploadedBannerSlides: BannerSlide[] = [];
   const bannerFiles = formData.getAll("bannerImagesFiles");
+  let uploadedIndex = 0;
   for (const entry of bannerFiles) {
     if (!(entry instanceof File) || entry.size === 0) continue;
     try {
@@ -145,7 +207,13 @@ export async function saveSettingsAction(
         entry,
         "banners"
       );
-      uploadedBannerUrls.push(url);
+      const rawLink = pendingBannerLinks[uploadedIndex];
+      uploadedIndex += 1;
+      const link =
+        typeof rawLink === "string" && rawLink.trim().length > 0
+          ? rawLink.trim()
+          : null;
+      uploadedBannerSlides.push({ image: url, link });
       uploadedPaths.push(path);
     } catch (err) {
       if (uploadedPaths.length > 0) {
@@ -157,9 +225,10 @@ export async function saveSettingsAction(
       };
     }
   }
-  const bannerImages = [...keptBannerImages, ...uploadedBannerUrls];
+  const bannerImages = [...keptBannerSlides, ...uploadedBannerSlides];
 
   const parsed = settingsSchema.safeParse({
+    productPlatforms: productPlatformsParsed,
     maintenanceMode: formData.get("maintenanceMode") === "true",
     maintenanceMessage: String(formData.get("maintenanceMessage") ?? ""),
     announcement: nullable("announcement"),
@@ -175,6 +244,12 @@ export async function saveSettingsAction(
     offersEnabled: formData.get("offersEnabled") === "true",
     offersImage,
     metaPixelId: nullable("metaPixelId"),
+    shippingMode: String(formData.get("shippingMode") ?? "flat"),
+    shippingFee: String(formData.get("shippingFee") ?? "0"),
+    freeShippingThreshold: String(
+      formData.get("freeShippingThreshold") ?? "0"
+    ),
+    governorateFees: normalizeGovernorateFees(governorateFeesParsed),
   });
 
   if (!parsed.success) {
@@ -207,15 +282,23 @@ export async function saveSettingsAction(
     .maybeSingle();
   const oldBannerRaw = (oldBannerRow as { value?: unknown } | null)?.value;
   if (Array.isArray(oldBannerRaw)) {
-    oldBannerImages = oldBannerRaw.filter(
-      (v): v is string => typeof v === "string"
-    );
+    oldBannerImages = oldBannerRaw
+      .map((entry) => {
+        if (typeof entry === "string") return entry.trim();
+        if (entry && typeof entry === "object") {
+          const image = (entry as { image?: unknown }).image;
+          return typeof image === "string" ? image.trim() : "";
+        }
+        return "";
+      })
+      .filter((value) => value.length > 0);
   }
 
   // NOTE: nullable settings are stored as empty strings, NOT SQL NULL —
   // the `value` column is jsonb NOT NULL, and PostgREST converts JSON
   // null to SQL NULL on insert. The reader treats "" as "unset".
   const rows: { key: string; value: unknown; updated_at: string }[] = [
+    { key: "product_platforms", value: data.productPlatforms },
     { key: "maintenance_mode", value: data.maintenanceMode },
     { key: "maintenance_message", value: data.maintenanceMessage },
     { key: "announcement", value: data.announcement ?? "" },
@@ -231,6 +314,10 @@ export async function saveSettingsAction(
     { key: "offers_enabled", value: data.offersEnabled },
     { key: "offers_image", value: data.offersImage ?? "" },
     { key: "meta_pixel_id", value: data.metaPixelId ?? "" },
+    { key: "shipping_mode", value: data.shippingMode },
+    { key: "shipping_fee", value: data.shippingFee },
+    { key: "free_shipping_threshold", value: data.freeShippingThreshold },
+    { key: "governorate_fees", value: normalizeGovernorateFees(data.governorateFees) },
   ].map((row) => ({ ...row, updated_at: now }));
 
   const { error } = await supabase
@@ -283,8 +370,9 @@ export async function saveSettingsAction(
       replacedPaths.push(oldPath);
     }
   }
+  const savedBannerUrls = data.bannerImages.map((slide) => slide.image);
   for (const oldUrl of oldBannerImages) {
-    if (data.bannerImages.includes(oldUrl)) continue;
+    if (savedBannerUrls.includes(oldUrl)) continue;
     const oldPath = storagePathFromUrl(oldUrl);
     if (
       oldPath &&

@@ -10,11 +10,8 @@ import {
   createOrderSchema,
   ORDER_ERROR_MESSAGES,
 } from "@/lib/validation/checkout";
-import { MAX_CART_LINES } from "@/lib/constants";
-import {
-  FREE_SHIPPING_THRESHOLD,
-  SHIPPING_FEE,
-} from "@/lib/constants";
+import { GOVERNORATES, MAX_CART_LINES } from "@/lib/constants";
+import { calcShippingFee, isShippingFreeForAll } from "@/lib/shipping";
 import { sendOrderNotificationEmail } from "@/lib/email/send";
 import { sendOrderTelegramNotification } from "@/lib/telegram/send";
 import { getStoreSettings } from "@/lib/db/settings";
@@ -39,6 +36,7 @@ import type {
   QuoteUnavailableReason,
 } from "@/lib/checkout-types";
 import { getProductImageUrl } from "@/lib/db/products";
+import { pickImageForColor } from "@/lib/product-colors";
 
 /* ============================================================
    Cart quote — authoritative prices/stock for the checkout page.
@@ -53,7 +51,12 @@ type QuoteProductRow = {
   price: number | string;
   old_price: number | string | null;
   is_active: boolean;
-  product_images: { storage_path: string; sort_order: number; created_at: string }[];
+  product_images: {
+    storage_path: string;
+    sort_order: number;
+    created_at: string;
+    color?: string | null;
+  }[];
   product_sizes: { size: string; stock: number }[];
   product_colors: { name: string; hex: string }[];
 };
@@ -70,7 +73,8 @@ function normalizeColor(color: string | null | undefined): string | null {
 }
 
 export async function getCartQuoteAction(
-  lines: CartLineInput[]
+  lines: CartLineInput[],
+  governorate?: string | null
 ): Promise<CartQuote> {
   const parsed = z
     .array(cartLineSchema)
@@ -85,6 +89,9 @@ export async function getCartQuoteAction(
       shippingFee: 0,
       total: 0,
       allAvailable: false,
+      shippingMode: "flat",
+      governorate: null,
+      shippingPending: false,
     };
   }
 
@@ -94,7 +101,7 @@ export async function getCartQuoteAction(
   const { data, error } = await supabase
     .from("products")
     .select(
-      "id, name, slug, price, old_price, is_active, product_images(storage_path, sort_order, created_at), product_sizes(size, stock), product_colors(name, hex)"
+      "id, name, slug, price, old_price, is_active, product_images(storage_path, sort_order, created_at, color), product_sizes(size, stock), product_colors(name, hex)"
     )
     .in("id", ids);
 
@@ -152,14 +159,14 @@ export async function getCartQuoteAction(
     }
 
     const price = toNumber(product.price);
-    const image =
-      product.product_images
-        ?.slice()
-        .sort(
-          (a, b) =>
-            a.sort_order - b.sort_order ||
-            a.created_at.localeCompare(b.created_at)
-        )[0] ?? null;
+    const sortedImages = (product.product_images ?? [])
+      .slice()
+      .sort(
+        (a, b) =>
+          a.sort_order - b.sort_order ||
+          a.created_at.localeCompare(b.created_at)
+      );
+    const image = pickImageForColor(sortedImages, color);
 
     if (sizeRow.stock < line.quantity) {
       return {
@@ -194,8 +201,23 @@ export async function getCartQuoteAction(
     (sum, l) => sum + (l.lineSubtotal ?? 0),
     0
   );
-  // Must mirror the create_order RPC (sql/07_features.sql).
-  const shippingFee = subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+
+  // Shipping comes from the admin settings (must mirror create_order RPC
+  // in sql/11_shipping_settings.sql).
+  const settings = await getStoreSettings();
+  const validGovernorate =
+    typeof governorate === "string" &&
+    (GOVERNORATES as readonly string[]).includes(governorate)
+      ? governorate
+      : null;
+  const shippingFee = allAvailable
+    ? calcShippingFee(settings.shipping, subtotal, validGovernorate)
+    : 0;
+  const shippingPending =
+    allAvailable &&
+    settings.shipping.mode === "governorates" &&
+    validGovernorate === null &&
+    !isShippingFreeForAll(settings.shipping, subtotal);
 
   return {
     lines: quoteLines,
@@ -203,6 +225,9 @@ export async function getCartQuoteAction(
     shippingFee,
     total: subtotal + shippingFee,
     allAvailable,
+    shippingMode: settings.shipping.mode,
+    governorate: validGovernorate,
+    shippingPending,
   };
 }
 

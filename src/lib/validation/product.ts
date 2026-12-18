@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  PLATFORM_VALUE_MAX_LENGTH,
+  PLATFORM_VALUE_PATTERN,
+} from "@/lib/platforms";
 
 export const SLUG_REGEX = /^[a-z0-9\u0600-\u06FF]+(?:-[a-z0-9\u0600-\u06FF]+)*$/;
 
@@ -45,9 +49,16 @@ export const productFormSchema = z
       .number({ invalid_type_error: "أدخل السعر" })
       .positive("السعر يجب أن يكون أكبر من صفر")
       .max(1_000_000, "السعر كبير جدًا"),
-    platform: z.enum(["tajer", "safqa"], {
-      errorMap: () => ({ message: "يرجى اختيار منصة المنتج (تاجر / صفقة)" }),
-    }),
+    platform: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, "يرجى اختيار منصة التوريد للمنتج")
+      .max(PLATFORM_VALUE_MAX_LENGTH, "معرّف منصة التوريد طويل جدًا")
+      .regex(
+        PLATFORM_VALUE_PATTERN,
+        "منصة التوريد غير صحيحة — اختر منصة من الإعدادات"
+      ),
     costPrice: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
       z.coerce

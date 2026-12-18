@@ -130,6 +130,72 @@ describe("settings schema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts banner slides linked to a product or a custom URL", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      bannerImages: [
+        {
+          image:
+            "https://example.supabase.co/storage/v1/object/public/product-images/settings/banners/a.webp",
+          link: "/products/wireless-headphones",
+        },
+        {
+          image: "https://example.com/banner.webp",
+          link: "https://example.com/sale?utm=1",
+        },
+        {
+          image: "https://example.com/banner2.webp",
+          link: null,
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.bannerImages).toEqual([
+        {
+          image:
+            "https://example.supabase.co/storage/v1/object/public/product-images/settings/banners/a.webp",
+          link: "/products/wireless-headphones",
+        },
+        {
+          image: "https://example.com/banner.webp",
+          link: "https://example.com/sale?utm=1",
+        },
+        { image: "https://example.com/banner2.webp", link: null },
+      ]);
+    }
+  });
+
+  it("rejects unsafe banner links (javascript:, //host, non-URL)", () => {
+    for (const link of [
+      "javascript:alert(1)",
+      "//evil.example/x",
+      "products/foo",
+      "ftp://example.com/x",
+    ]) {
+      const result = settingsSchema.safeParse({
+        ...VALID_SETTINGS,
+        bannerImages: [
+          { image: "https://example.com/banner.webp", link },
+        ],
+      });
+      expect(result.success, `link: ${link}`).toBe(false);
+    }
+  });
+
+  it("treats an empty banner link as no link", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      bannerImages: [{ image: "https://example.com/banner.webp", link: "  " }],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.bannerImages).toEqual([
+        { image: "https://example.com/banner.webp", link: null },
+      ]);
+    }
+  });
+
   it("rejects more than 12 banner images", () => {
     const result = settingsSchema.safeParse({
       ...VALID_SETTINGS,
@@ -182,6 +248,114 @@ describe("settings schema", () => {
     });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.metaPixelId).toBe("123456789012345");
+  });
+
+  it("defaults shipping fields when they are omitted", () => {
+    const result = settingsSchema.safeParse(VALID_SETTINGS);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.shippingMode).toBe("flat");
+      expect(result.data.shippingFee).toBe(50);
+      expect(result.data.freeShippingThreshold).toBe(1000);
+      expect(result.data.governorateFees).toEqual({});
+    }
+  });
+
+  it("accepts valid shipping settings", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      shippingMode: "governorates",
+      shippingFee: "75",
+      freeShippingThreshold: "0",
+      governorateFees: { القاهرة: "30", أسوان: 120 },
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.shippingMode).toBe("governorates");
+      expect(result.data.shippingFee).toBe(75);
+      expect(result.data.freeShippingThreshold).toBe(0);
+      expect(result.data.governorateFees).toEqual({ القاهرة: 30, أسوان: 120 });
+    }
+  });
+
+  it("rejects invalid shipping settings", () => {
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS, shippingMode: "teleport" })
+        .success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS, shippingFee: -1 }).success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS,  shippingFee: 100_001 })
+        .success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS, freeShippingThreshold: -1 })
+        .success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({
+        ...VALID_SETTINGS,
+        governorateFees: { القاهرة: -5 },
+      }).success
+    ).toBe(false);
+  });
+
+  it("defaults supplier platforms to tajer and safqa", () => {
+    const result = settingsSchema.safeParse(VALID_SETTINGS);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.productPlatforms).toEqual([
+        { value: "tajer", label: "تاجر" },
+        { value: "safqa", label: "صفقة" },
+      ]);
+    }
+  });
+
+  it("accepts custom supplier platforms and normalizes values", () => {
+    const result = settingsSchema.safeParse({
+      ...VALID_SETTINGS,
+      productPlatforms: [
+        { value: "  Noon ", label: "نون" },
+        { value: "amazon", label: "أمازون" },
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.productPlatforms).toEqual([
+        { value: "noon", label: "نون" },
+        { value: "amazon", label: "أمازون" },
+      ]);
+    }
+  });
+
+  it("rejects empty, duplicate or malformed supplier platforms", () => {
+    expect(
+      settingsSchema.safeParse({ ...VALID_SETTINGS, productPlatforms: [] })
+        .success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({
+        ...VALID_SETTINGS,
+        productPlatforms: [
+          { value: "noon", label: "نون" },
+          { value: "NOON", label: "نون تاني" },
+        ],
+      }).success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({
+        ...VALID_SETTINGS,
+        productPlatforms: [{ value: "bad value!", label: "سيئة" }],
+      }).success
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({
+        ...VALID_SETTINGS,
+        productPlatforms: [{ value: "noon", label: "" }],
+      }).success
+    ).toBe(false);
   });
 
   it("rejects a non-numeric or too-short Meta Pixel ID", () => {

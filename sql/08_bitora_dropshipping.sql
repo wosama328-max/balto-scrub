@@ -23,7 +23,7 @@ create extension if not exists pgcrypto;
 -- ------------------------------------------------------------
 create table if not exists public.product_sourcing (
   product_id    uuid primary key references public.products(id) on delete cascade,
-  platform      text not null check (platform in ('tajer', 'safqa')),
+  platform      text not null check (char_length(btrim(platform)) between 1 and 40),
   cost_price    numeric(10,2) not null default 0 check (cost_price >= 0),
   supplier_url  text check (supplier_url is null or char_length(supplier_url) <= 500),
   supplier_note text check (supplier_note is null or char_length(supplier_note) <= 300),

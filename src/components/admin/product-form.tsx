@@ -14,10 +14,10 @@ import {
   FIT_PRESETS,
   GENDER_PRESETS,
   MATERIAL_PRESETS,
-  PLATFORM_OPTIONS,
   STANDARD_SIZES,
   USAGE_PRESETS,
 } from "@/lib/constants";
+import type { SupplierPlatform } from "@/lib/platforms";
 import { calcProfit } from "@/lib/profit";
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -78,12 +78,14 @@ export function ProductForm({
   mode,
   product,
   categories,
+  platforms,
   saved,
   warning,
 }: {
   mode: "create" | "edit";
   product?: ProductDetails;
   categories: CategoryInfo[];
+  platforms: SupplierPlatform[];
   saved?: boolean;
   warning?: boolean;
 }) {
@@ -134,7 +136,9 @@ export function ProductForm({
 
   // --- new image files (managed so we can preview/remove before submit)
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [newFiles, setNewFiles] = useState<{ file: File; url: string }[]>([]);
+  const [newFiles, setNewFiles] = useState<
+    { file: File; url: string; color: string }[]
+  >([]);
 
   useEffect(() => {
     return () => {
@@ -161,28 +165,29 @@ export function ProductForm({
     // Compress in the browser (downscale + WebP) before upload —
     // keeps the store light, especially on mobile.
     const compressed = await Promise.all(valid.map(compressImageFile));
-    const currentFiles = newFiles.map((f) => f.file);
-    const merged = [...currentFiles, ...compressed].slice(
-      0,
-      MAX_PRODUCT_IMAGES
-    );
-    setNewFiles(
-      merged.map((file) => ({
-        file,
-        url: URL.createObjectURL(file),
-      }))
-    );
-    syncInputFiles(merged);
+    const remaining = Math.max(0, MAX_PRODUCT_IMAGES - newFiles.length);
+    const appended = compressed.slice(0, remaining).map((file) => ({
+      file,
+      url: URL.createObjectURL(file),
+      color: "",
+    }));
+    const merged = [...newFiles, ...appended];
+    setNewFiles(merged);
+    syncInputFiles(merged.map((f) => f.file));
   }
 
   function removeNewFile(index: number) {
     const target = newFiles[index];
     if (target) URL.revokeObjectURL(target.url);
-    const nextFiles = newFiles
-      .filter((_, i) => i !== index)
-      .map((f) => f.file);
-    setNewFiles(newFiles.filter((_, i) => i !== index));
-    syncInputFiles(nextFiles);
+    const next = newFiles.filter((_, i) => i !== index);
+    setNewFiles(next);
+    syncInputFiles(next.map((f) => f.file));
+  }
+
+  function updateNewFileColor(index: number, color: string) {
+    setNewFiles((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, color } : item))
+    );
   }
 
   // --- sizes editor
@@ -230,7 +235,15 @@ export function ProductForm({
   }
 
   function removeColorRow(index: number) {
+    const removedName = colors[index]?.name.trim() ?? "";
     setColors((rows) => rows.filter((_, i) => i !== index));
+    if (removedName) {
+      setNewFiles((prev) =>
+        prev.map((item) =>
+          item.color === removedName ? { ...item, color: "" } : item
+        )
+      );
+    }
   }
 
   const fieldErrors = state.fieldErrors ?? {};
@@ -307,6 +320,13 @@ export function ProductForm({
         name="colors"
         value={JSON.stringify(
           colors.map((c) => ({ name: c.name.trim(), hex: c.hex }))
+        )}
+      />
+      <input
+        type="hidden"
+        name="imageColors"
+        value={JSON.stringify(
+          newFiles.map((f) => f.color.trim() || null)
         )}
       />
 
@@ -443,7 +463,22 @@ export function ProductForm({
                 error={fieldErrors.platform}
                 required
                 placeholder="اختر المنصة"
-                options={PLATFORM_OPTIONS}
+                options={[
+                  ...(platform
+                    ? platforms.some((item) => item.value === platform)
+                      ? []
+                      : [
+                          {
+                            value: platform,
+                            label: `${platform} (غير مدرجة في الإعدادات)`,
+                          },
+                        ]
+                    : []),
+                  ...platforms.map((item) => ({
+                    value: item.value,
+                    label: item.label,
+                  })),
+                ]}
               />
               <Input
                 label="سعر التكلفة الحقيقي (ج.م)"
@@ -470,7 +505,7 @@ export function ProductForm({
               value={supplierUrl}
               onChange={(e) => setSupplierUrl(e.target.value)}
               error={fieldErrors.supplierUrl}
-              hint="رابط المنتج على منصة تاجر أو صفقة"
+              hint="رابط المنتج على منصة التوريد"
               placeholder="https://..."
             />
 
@@ -757,7 +792,7 @@ export function ProductForm({
 
             {/* Existing images (edit mode) */}
             {mode === "edit" && product ? (
-              <ImageManager images={product.images} />
+              <ImageManager images={product.images} colors={product.colors} />
             ) : null}
 
             {/* Upload zone */}
@@ -786,26 +821,44 @@ export function ProductForm({
               </button>
 
               {newFiles.length > 0 ? (
-                <div className="mt-4 flex flex-wrap gap-3">
+                <div className="mt-4 flex flex-wrap items-start gap-3">
                   {newFiles.map((f, index) => (
-                    <div
-                      key={f.url}
-                      className="group relative aspect-[4/5] w-20 overflow-hidden rounded-lg border border-line"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={f.url}
-                        alt={f.file.name}
-                        className="size-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeNewFile(index)}
-                        className="absolute inset-0 grid cursor-pointer place-items-center bg-white/80 text-danger opacity-0 transition-opacity group-hover:opacity-100"
-                        aria-label={`إزالة ${f.file.name}`}
+                    <div key={f.url} className="w-20 shrink-0">
+                      <div className="group relative aspect-[4/5] w-20 overflow-hidden rounded-lg border border-line">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={f.url}
+                          alt={f.file.name}
+                          className="size-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeNewFile(index)}
+                          className="absolute inset-0 grid cursor-pointer place-items-center bg-white/80 text-danger opacity-0 transition-opacity group-hover:opacity-100"
+                          aria-label={`إزالة ${f.file.name}`}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </button>
+                      </div>
+                      <select
+                        value={f.color}
+                        onChange={(e) =>
+                          updateNewFileColor(index, e.target.value)
+                        }
+                        disabled={colors.length === 0}
+                        aria-label={`لون الصورة الجديدة ${index + 1}`}
+                        title="ربط الصورة بلون معين — تظهر فقط عند اختيار هذا اللون"
+                        className="input-base mt-1.5 h-8 px-1.5 py-1 text-[11px]"
                       >
-                        <Trash2 className="size-4" aria-hidden />
-                      </button>
+                        <option value="">
+                          {colors.length === 0 ? "أضف ألوانًا أولًا" : "بدون لون"}
+                        </option>
+                        {colors.map((color) => (
+                          <option key={color.name} value={color.name.trim()}>
+                            {color.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   ))}
                 </div>

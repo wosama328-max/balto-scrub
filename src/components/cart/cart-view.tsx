@@ -9,18 +9,29 @@ import { useToast } from "@/components/ui/toast";
 import { cartStore, useCart } from "@/lib/cart/store";
 import { trackAnalyticsEvent } from "@/lib/analytics/client";
 import { formatNumber, formatPrice } from "@/lib/format";
-import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from "@/lib/constants";
+import {
+  calcShippingFee,
+  isShippingFreeForAll,
+  type ShippingConfig,
+} from "@/lib/shipping";
 import { cn } from "@/lib/utils";
 
 /**
- * شريط «فاضل كام للشحن المجاني» — القيم لازم تطابق create_order RPC
- * في sql/07_features.sql.
+ * شريط «فاضل كام للشحن المجاني» — القيم من إعدادات الشحن في
+ * /admin/settings (لازم تطابق create_order RPC في sql/11).
  */
-function FreeShippingBar({ subtotal }: { subtotal: number }) {
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+function FreeShippingBar({
+  subtotal,
+  shipping,
+}: {
+  subtotal: number;
+  shipping: ShippingConfig;
+}) {
+  const threshold = shipping.freeShippingThreshold;
+  const remaining = Math.max(0, threshold - subtotal);
   const percent = Math.min(
     100,
-    Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100)
+    Math.round((subtotal / threshold) * 100)
   );
 
   return (
@@ -54,16 +65,33 @@ function FreeShippingBar({ subtotal }: { subtotal: number }) {
         />
       </div>
       <p className="mt-1.5 text-[11px] text-muted">
-        الشحن مجاني للطلبات فوق {formatPrice(FREE_SHIPPING_THRESHOLD)} — وأقل
-        من كده رسوم شحن {formatPrice(SHIPPING_FEE)}
+        {shipping.mode === "governorates"
+          ? `الشحن مجاني للطلبات فوق ${formatPrice(threshold)} — وإلا يُحسب حسب المحافظة`
+          : `الشحن مجاني للطلبات فوق ${formatPrice(threshold)} — وأقل من كده رسوم شحن ${formatPrice(shipping.flatFee)}`}
       </p>
     </div>
   );
 }
 
-export function CartView() {
+export function CartView({ shipping }: { shipping: ShippingConfig }) {
   const { items, count, subtotal } = useCart();
   const { toast } = useToast();
+
+  const shippingFee = calcShippingFee(shipping, subtotal);
+  // Per-governorate mode: the exact fee is only known after choosing the
+  // governorate on checkout, so the cart total excludes shipping.
+  const freeForEveryone = shipping.mode === "free";
+  const freeForAll = isShippingFreeForAll(shipping, subtotal);
+  const perGovernorate =
+    shipping.mode === "governorates" && !freeForAll;
+  const showFreeBar =
+    !freeForEveryone && shipping.freeShippingThreshold > 0;
+  const totalLabel = freeForEveryone
+    ? "الإجمالي"
+    : perGovernorate
+      ? "الإجمالي (قبل الشحن)"
+      : "الإجمالي (مع الشحن)";
+  const displayTotal = perGovernorate ? subtotal : subtotal + shippingFee;
 
   if (count === 0) {
     return (
@@ -220,7 +248,17 @@ export function CartView() {
           <h2 className="text-lg font-bold">ملخص الطلب</h2>
 
           <div className="mt-4">
-            <FreeShippingBar subtotal={subtotal} />
+            {freeForEveryone ? (
+              <div
+                className="flex items-center gap-2 rounded-lg border border-brand-line bg-brand-soft/60 p-3.5 text-xs font-semibold leading-5 text-brand-ink"
+                role="status"
+              >
+                <Truck className="size-4 shrink-0" aria-hidden />
+                الشحن مجاني على كل الطلبات 🎉
+              </div>
+            ) : showFreeBar ? (
+              <FreeShippingBar subtotal={subtotal} shipping={shipping} />
+            ) : null}
           </div>
 
           <dl className="mt-5 space-y-3 text-sm">
@@ -234,18 +272,26 @@ export function CartView() {
             </div>
             <div className="flex items-center justify-between">
               <dt className="text-muted">الشحن</dt>
-              <dd className="text-xs text-muted">
-                {subtotal >= FREE_SHIPPING_THRESHOLD
+              <dd
+                className={
+                  shippingFee === 0
+                    ? "text-xs font-semibold text-brand-ink"
+                    : "text-xs text-muted"
+                }
+              >
+                {shippingFee === 0
                   ? "مجاني 🎉"
-                  : formatPrice(SHIPPING_FEE)}
+                  : perGovernorate
+                    ? "يُحسب حسب المحافظة"
+                    : formatPrice(shippingFee)}
               </dd>
             </div>
           </dl>
 
           <div className="mt-5 flex items-center justify-between border-t border-line pt-5">
-            <span className="font-bold">الإجمالي (مع الشحن)</span>
+            <span className="font-bold">{totalLabel}</span>
             <span className="text-xl font-bold text-brand-ink">
-              {formatPrice(subtotal + (subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE))}
+              {formatPrice(displayTotal)}
             </span>
           </div>
 

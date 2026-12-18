@@ -78,7 +78,7 @@ alter table public.products add column if not exists sort_order integer not null
 -- ------------------------------------------------------------
 create table if not exists public.product_sourcing (
   product_id    uuid primary key references public.products(id) on delete cascade,
-  platform      text not null check (platform in ('tajer', 'safqa')),
+  platform      text not null check (char_length(btrim(platform)) between 1 and 40),
   cost_price    numeric(10,2) not null default 0 check (cost_price >= 0),
   supplier_url  text check (supplier_url is null or char_length(supplier_url) <= 500),
   supplier_note text check (supplier_note is null or char_length(supplier_note) <= 300),
@@ -128,6 +128,7 @@ create table if not exists public.product_images (
   product_id   uuid not null references public.products(id) on delete cascade,
   storage_path text not null,
   alt          text,
+  color        text, -- optional product_colors.name this image belongs to
   sort_order   integer not null default 0,
   created_at   timestamptz not null default now()
 );
@@ -195,6 +196,7 @@ create index if not exists idx_products_featured    on public.products(featured)
 create index if not exists idx_product_sizes_product on public.product_sizes(product_id);
 create index if not exists idx_product_colors_product on public.product_colors(product_id);
 create index if not exists idx_product_images_product on public.product_images(product_id, sort_order);
+create index if not exists idx_product_images_product_color on public.product_images(product_id, color);
 create index if not exists idx_orders_created_at     on public.orders(created_at desc);
 create index if not exists idx_orders_status         on public.orders(status);
 create index if not exists idx_orders_phone          on public.orders(phone);

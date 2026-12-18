@@ -15,6 +15,7 @@ import { getBestSellers, getNewArrivals } from "@/lib/db/products";
 import { getCategories } from "@/lib/db/categories";
 import { getStoreSettings } from "@/lib/db/settings";
 import type { HomeCategoriesCount, HomeSectionId } from "@/lib/db/settings";
+import type { BannerSlide } from "@/lib/settings-shared";
 import { SITE } from "@/lib/constants";
 import { getSiteUrl } from "@/lib/env";
 import type { CategoryInfo, ProductSummary } from "@/lib/db/types";
@@ -23,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 /** Props every home section receives (most ignore them). */
 type SectionProps = {
-  bannerImages: string[];
+  bannerImages: BannerSlide[];
   homeCategoriesCount: HomeCategoriesCount;
   offersEnabled: boolean;
   offersImage: string | null;
@@ -62,7 +63,7 @@ function HeroBannerSection({ bannerImages }: SectionProps) {
   return (
     <section className="pt-4 pb-8 sm:pt-6 sm:pb-10">
       <div className="container-page">
-        <HeroBanner images={bannerImages} />
+        <HeroBanner slides={bannerImages} />
       </div>
     </section>
   );

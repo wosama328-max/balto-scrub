@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Package, Pencil, Plus, Star, TriangleAlert } from "lucide-react";
 import { getAllProductsAdmin } from "@/lib/db/products";
+import { getStoreSettings } from "@/lib/db/settings";
 import { ProductRowActions } from "@/components/admin/product-row-actions";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,7 +14,11 @@ import { PlatformBadge } from "@/components/admin/platform-badge";
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage() {
-  const products = await getAllProductsAdmin();
+  const [products, settings] = await Promise.all([
+    getAllProductsAdmin(),
+    getStoreSettings(),
+  ]);
+  const platforms = settings.productPlatforms;
   const lowStockProducts = products.filter(
     (p) => p.totalStock > 0 && p.totalStock <= LOW_STOCK_THRESHOLD
   );
@@ -141,7 +146,10 @@ export default async function AdminProductsPage() {
                         </div>
                       </td>
                       <td className="table-td">
-                        <PlatformBadge platform={product.sourcing?.platform} />
+                        <PlatformBadge
+                          platform={product.sourcing?.platform}
+                          platforms={platforms}
+                        />
                         {product.category ? (
                           <p className="mt-1 text-[11px] text-muted">
                             {product.category.name}
@@ -282,7 +290,10 @@ export default async function AdminProductsPage() {
                       {product.category ? ` · ${product.category.name}` : ""}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <PlatformBadge platform={product.sourcing?.platform} />
+                      <PlatformBadge
+                        platform={product.sourcing?.platform}
+                        platforms={platforms}
+                      />
                       {product.isActive ? (
                         <Badge variant="success">نشط</Badge>
                       ) : (

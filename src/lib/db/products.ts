@@ -67,7 +67,7 @@ export function getProductImageUrl(
 /* ---------------- raw shapes ---------------- */
 
 const PRODUCT_SELECT =
-  "id, name, slug, description, price, old_price, is_active, featured, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, sort_order, created_at), product_videos(id, product_id, storage_path, title, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+  "id, name, slug, description, price, old_price, is_active, featured, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, color, sort_order, created_at), product_videos(id, product_id, storage_path, title, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
 
 /**
  * Admin-only select: joins the sourcing table (platform + real cost).
@@ -103,6 +103,7 @@ function mapImages(rows: ProductImageRow[] | undefined): ProductImageInfo[] {
       url: getProductImageUrl(img.storage_path) ?? "",
       storagePath: img.storage_path,
       alt: img.alt,
+      color: typeof img.color === "string" && img.color.trim() ? img.color.trim() : null,
       sortOrder: img.sort_order,
     }))
     .filter((img) => img.url.length > 0);
@@ -353,6 +354,24 @@ export const getRelatedProducts = cache(
 );
 
 /* ---------------- queries (admin) ---------------- */
+
+/**
+ * Lightweight product list for admin pickers (banner links, etc.).
+ * Ordered by the storefront display order.
+ */
+export async function getProductOptionsAdmin(): Promise<
+  { id: string; name: string; slug: string }[]
+> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, name, slug")
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(`Failed to load products: ${error.message}`);
+  return (data ?? []) as { id: string; name: string; slug: string }[];
+}
 
 export async function getAllProductsAdmin(): Promise<ProductDetails[]> {
   const supabase = await createSupabaseServerClient();

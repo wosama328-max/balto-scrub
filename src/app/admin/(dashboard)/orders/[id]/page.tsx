@@ -10,6 +10,7 @@ import {
   User,
 } from "lucide-react";
 import { getOrderById, orderItemImageUrl } from "@/lib/db/orders";
+import { getStoreSettings } from "@/lib/db/settings";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { OrderStatusSelect } from "@/components/admin/order-status-select";
 import { PlatformBadge } from "@/components/admin/platform-badge";
@@ -26,10 +27,14 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
   const { id } = await params;
   if (!UUID_REGEX.test(id)) notFound();
 
-  const result = await getOrderById(id);
+  const [result, settings] = await Promise.all([
+    getOrderById(id),
+    getStoreSettings(),
+  ]);
   if (!result) notFound();
 
   const { order, items } = result;
+  const platforms = settings.productPlatforms;
 
   const itemsRevenue = items.reduce((sum, item) => sum + item.subtotal, 0);
   const itemsCost = items.reduce(
@@ -129,7 +134,10 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                       {formatPrice(item.unit_price)} × {item.quantity}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                      <PlatformBadge platform={item.platform} />
+                      <PlatformBadge
+                        platform={item.platform}
+                        platforms={platforms}
+                      />
                       {typeof item.cost_price === "number" ? (
                         <>
                           <span className="text-muted">

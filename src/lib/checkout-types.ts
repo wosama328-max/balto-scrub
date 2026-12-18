@@ -1,3 +1,6 @@
+import type { ShippingMode } from "@/lib/shipping";
+import type { BannerSlide } from "@/lib/settings-shared";
+
 export type QuoteUnavailableReason =
   | "PRODUCT_NOT_FOUND"
   | "PRODUCT_INACTIVE"
@@ -25,11 +28,17 @@ export type QuoteLine = {
 export type CartQuote = {
   lines: QuoteLine[];
   subtotal: number;
-  /** رسوم الشحن المحسوبة (0 = شحن مجاني فوق الحد). */
+  /** رسوم الشحن المحسوبة (0 = شحن مجاني / بدون شحن / فوق الحد). */
   shippingFee: number;
   /** الإجمالي النهائي قبل الكوبون. */
   total: number;
   allAvailable: boolean;
+  /** وضع الشحن الحالي (من إعدادات الأدمن) — للتوضيح في صفحة الدفع. */
+  shippingMode: ShippingMode;
+  /** المحافظة المستخدمة في حساب الشحن (null = لم تُحدد بعد). */
+  governorate: string | null;
+  /** true عندما يتوقف إظهار الشحن على اختيار المحافظة في صفحة الدفع. */
+  shippingPending: boolean;
 };
 
 /** نتيجة التحقق من كوبون خصم. */
@@ -67,8 +76,8 @@ export type SettingsFormState = {
   status: "idle" | "error" | "success";
   message?: string;
   fieldErrors?: Record<string, string>;
-  /** Saved banner images — echoed back so the form stays in sync. */
-  bannerImages?: string[];
+  /** Saved banner slides — echoed back so the form stays in sync. */
+  bannerImages?: BannerSlide[];
   /** Saved offers-card image URL — echoed back so the form stays in sync. */
   offersImage?: string | null;
 };

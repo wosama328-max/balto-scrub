@@ -75,6 +75,9 @@ describe("getCartQuoteAction", () => {
       shippingFee: 0,
       total: 0,
       allAvailable: false,
+      shippingMode: "flat",
+      governorate: null,
+      shippingPending: false,
     });
   });
 
@@ -159,6 +162,59 @@ describe("getCartQuoteAction", () => {
       "https://fake.supabase.co/storage/v1/object/public/product-images/products/p1/first.jpg"
     );
     expect(line.lineSubtotal).toBe(500);
+  });
+
+  it("prefers the image linked to the selected color and falls back to the first", async () => {
+    const colorProduct = {
+      ...PRODUCT_ROW,
+      product_colors: [
+        { name: "أخضر", hex: "#2F9E77" },
+        { name: "أحمر", hex: "#E11D48" },
+      ],
+      product_images: [
+        {
+          storage_path: "products/p1/generic.jpg",
+          sort_order: 0,
+          created_at: "2026-01-01",
+          color: null,
+        },
+        {
+          storage_path: "products/p1/green.jpg",
+          sort_order: 1,
+          created_at: "2026-01-01",
+          color: "أخضر",
+        },
+        {
+          storage_path: "products/p1/red.jpg",
+          sort_order: 2,
+          created_at: "2026-01-01",
+          color: "أحمر",
+        },
+      ],
+    };
+    state.fake = createFakeSupabase({
+      tables: { products: { data: [colorProduct], error: null } },
+    });
+
+    const red = await getCartQuoteAction([
+      { productId: UUID, size: "M", color: "أحمر", quantity: 1 },
+    ]);
+    expect(red.lines[0]?.imageUrl).toContain("products/p1/red.jpg");
+
+    // A color with no linked images falls back to the first image overall.
+    const fallbackProduct = {
+      ...colorProduct,
+      product_images: colorProduct.product_images.filter(
+        (image) => image.color === "أخضر"
+      ),
+    };
+    state.fake = createFakeSupabase({
+      tables: { products: { data: [fallbackProduct], error: null } },
+    });
+    const fallback = await getCartQuoteAction([
+      { productId: UUID, size: "M", color: "أحمر", quantity: 1 },
+    ]);
+    expect(fallback.lines[0]?.imageUrl).toContain("products/p1/green.jpg");
   });
 
   it("quotes multiple products in one call", async () => {

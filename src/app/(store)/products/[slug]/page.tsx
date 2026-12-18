@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, Truck } from "lucide-react";
 import { ProductGallery } from "@/components/products/product-gallery";
 import { AddToCartPanel } from "@/components/products/add-to-cart-panel";
+import { ProductColorProvider } from "@/components/products/product-color-context";
 import { ProductGrid } from "@/components/products/product-card";
 import { ProductReviews } from "@/components/products/product-reviews";
 import { WishlistButton } from "@/components/products/wishlist-button";
@@ -148,13 +149,14 @@ export default async function ProductPage({ params }: PageProps) {
         </span>
       </nav>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-14">
-        {/* Gallery */}
-        <ProductGallery
-          images={product.images}
-          videos={product.videos}
-          name={product.name}
-        />
+      <ProductColorProvider initialColor={product.colors[0]?.name ?? null}>
+        <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-14">
+          {/* Gallery */}
+          <ProductGallery
+            images={product.images}
+            videos={product.videos}
+            name={product.name}
+          />
 
         {/* Info */}
         <div className="min-w-0">
@@ -238,6 +240,7 @@ export default async function ProductPage({ params }: PageProps) {
           />
         </div>
       </div>
+      </ProductColorProvider>
 
       {/* Related */}
       {related.length > 0 ? (
