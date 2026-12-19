@@ -20,8 +20,18 @@ export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
+// Next.js passes route params percent-encoded (Arabic slugs arrive as %D9%85...).
+function decodeSlug(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlug(rawSlug);
   const product = await getProductBySlug(slug);
 
   if (!product) {
@@ -44,7 +54,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function ProductPage({ params }: PageProps) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeSlug(rawSlug);
   const product = await getProductBySlug(slug);
 
   if (!product) notFound();
@@ -167,6 +178,9 @@ export default async function ProductPage({ params }: PageProps) {
             {product.hasDiscount ? (
               <Badge variant="success">خصم {product.discountPercent}%</Badge>
             ) : null}
+            {product.freeShipping ? (
+              <Badge variant="success">شحن مجاني</Badge>
+            ) : null}
             {product.inStock ? (
               <Badge variant="success">متوفر</Badge>
             ) : (
@@ -226,9 +240,17 @@ export default async function ProductPage({ params }: PageProps) {
           ) : null}
 
           {/* Delivery note */}
-          <div className="mt-7 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
+          <div
+            className={
+              product.freeShipping
+                ? "mt-7 flex items-center gap-2.5 rounded-lg border border-brand-line bg-brand-soft/60 px-4 py-3 text-sm font-semibold text-brand-ink"
+                : "mt-7 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted"
+            }
+          >
             <Truck className="size-4.5 shrink-0 text-brand-ink" aria-hidden />
-            شحن لكل محافظات مصر خلال 2-5 أيام عمل — الدفع عند الاستلام
+            {product.freeShipping
+              ? "شحن مجاني لهذا المنتج 🎉 — شحن لكل محافظات مصر خلال 2-5 أيام عمل"
+              : "شحن لكل محافظات مصر خلال 2-5 أيام عمل — الدفع عند الاستلام"}
           </div>
 
           {/* Reviews — approved only; submitted ones await moderation */}

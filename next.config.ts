@@ -12,6 +12,15 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "**.supabase.co" },
       { protocol: "https", hostname: "**.supabase.in" },
       { protocol: "https", hostname: "images.unsplash.com" },
+      // Safka product images (productHook / import) are external CDN URLs.
+      { protocol: "https", hostname: "safka-eg.com" },
+      { protocol: "https", hostname: "**.safka-eg.com" },
+      { protocol: "https", hostname: "safqa.com" },
+      { protocol: "https", hostname: "**.safqa.com" },
+      { protocol: "https", hostname: "**.safqa-eg.com" },
+      // DigitalOcean Spaces CDN (Safka/صفقة product images)
+      { protocol: "https", hostname: "**.digitaloceanspaces.com" },
+      { protocol: "https", hostname: "safka.fra1.cdn.digitaloceanspaces.com" },
       { protocol: "http", hostname: "localhost" },
     ],
   },
