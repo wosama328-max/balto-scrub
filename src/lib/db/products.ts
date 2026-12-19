@@ -67,7 +67,7 @@ export function getProductImageUrl(
 /* ---------------- raw shapes ---------------- */
 
 const PRODUCT_SELECT =
-  "id, name, slug, description, price, old_price, is_active, featured, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, color, sort_order, created_at), product_videos(id, product_id, storage_path, title, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+  "id, name, slug, description, price, old_price, is_active, featured, free_shipping, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, color, sort_order, created_at), product_videos(id, product_id, storage_path, title, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
 
 /**
  * Admin-only select: joins the sourcing table (platform + real cost).
@@ -201,6 +201,7 @@ export function mapProduct(raw: RawProduct): ProductDetails {
     inStock: totalStock > 0,
     isActive: raw.is_active,
     featured: raw.featured,
+    freeShipping: Boolean(raw.free_shipping),
     sourcing: mapSourcing(raw.product_sourcing),
     description: raw.description,
     images,

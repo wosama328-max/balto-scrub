@@ -19,6 +19,13 @@ export type TrackOrderItem = {
   subtotal: number;
 };
 
+export type TrackedSafkaRejectionReason = {
+  key?: string;
+  label_ar?: string;
+  note?: string;
+  type?: string;
+};
+
 export type TrackedOrder = {
   orderNumber: string;
   status: OrderStatus;
@@ -26,6 +33,11 @@ export type TrackedOrder = {
   subtotal: number;
   total: number;
   items: TrackOrderItem[];
+  /** Detailed Safka shipment status pushed by orderHook (optional). */
+  safkaStatus: string | null;
+  safkaStatusAr: string | null;
+  safkaStatusUpdatedAt: string | null;
+  safkaRejectionReason: TrackedSafkaRejectionReason | null;
 };
 
 export type TrackOrderState = {
@@ -116,6 +128,11 @@ export async function trackOrderAction(
 
   const raw = data as Record<string, unknown>;
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  const rawReason = raw.safka_rejection_reason;
+  const safkaRejectionReason: TrackedSafkaRejectionReason | null =
+    rawReason && typeof rawReason === "object" && !Array.isArray(rawReason)
+      ? (rawReason as TrackedSafkaRejectionReason)
+      : null;
 
   const order: TrackedOrder = {
     orderNumber: String(raw.order_number ?? orderNumber),
@@ -123,6 +140,20 @@ export async function trackOrderAction(
     createdAt: String(raw.created_at ?? ""),
     subtotal: toNumber(raw.subtotal),
     total: toNumber(raw.total),
+    safkaStatus:
+      typeof raw.safka_status === "string" && raw.safka_status.trim()
+        ? raw.safka_status
+        : null,
+    safkaStatusAr:
+      typeof raw.safka_status_ar === "string" && raw.safka_status_ar.trim()
+        ? raw.safka_status_ar
+        : null,
+    safkaStatusUpdatedAt:
+      typeof raw.safka_status_updated_at === "string" &&
+      raw.safka_status_updated_at.trim()
+        ? raw.safka_status_updated_at
+        : null,
+    safkaRejectionReason,
     items: rawItems.map((item) => {
       const i = item as Record<string, unknown>;
       return {

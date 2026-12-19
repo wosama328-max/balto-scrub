@@ -251,4 +251,33 @@ describe("saveProductAction — image colors", () => {
       sort_order: 6,
     });
   });
+
+  it("saves the per-product free-shipping flag", async () => {
+    const calls: FakeCall[] = [];
+    state.fake = createFakeSupabase({
+      user: ADMIN,
+      tables: {
+        products: { data: null, error: null },
+        "products:insert": { data: { id: PRODUCT_ID }, error: null },
+        product_sourcing: { data: null, error: null },
+        product_sizes: { data: null, error: null },
+        product_colors: { data: null, error: null },
+      },
+      onCall: (call) => calls.push(call),
+    });
+
+    try {
+      await saveProductAction(
+        { status: "idle" },
+        baseProductForm({ freeShipping: "true" })
+      );
+    } catch {
+      // redirect() throws in Next.js
+    }
+
+    const insert = calls.find(
+      (call) => call.table === "products" && call.op === "insert"
+    );
+    expect(insert?.payload).toMatchObject({ free_shipping: true });
+  });
 });

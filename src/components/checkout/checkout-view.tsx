@@ -120,6 +120,7 @@ export function CheckoutView() {
               color: l.color,
               price: l.price,
               maxStock: Math.max(0, Math.min(l.stock, MAX_QTY_PER_LINE)),
+              freeShipping: l.freeShipping,
             }))
         );
       })
@@ -436,8 +437,13 @@ export function CheckoutView() {
                       {formatNumber(line.quantity)}
                     </p>
                     {line.available ? (
-                      <p className="mt-1 text-sm font-bold text-brand-ink">
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-bold text-brand-ink">
                         {formatPrice(line.lineSubtotal ?? 0)}
+                        {line.freeShipping ? (
+                          <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-ink">
+                            شحن مجاني
+                          </span>
+                        ) : null}
                       </p>
                     ) : (
                       <div className="mt-1 flex items-center gap-2">

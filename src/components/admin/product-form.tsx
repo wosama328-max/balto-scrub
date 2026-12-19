@@ -121,6 +121,9 @@ export function ProductForm({
   );
   const [isActive, setIsActive] = useState(product?.isActive ?? true);
   const [featured, setFeatured] = useState(product?.featured ?? false);
+  const [freeShipping, setFreeShipping] = useState(
+    product?.freeShipping ?? false
+  );
 
   const [sizes, setSizes] = useState<SizeRow[]>(
     product?.sizes.map((s) => ({ size: s.size, stock: s.stock })) ?? [
@@ -305,6 +308,7 @@ export function ProductForm({
       <input type="hidden" name="id" value={product?.id ?? ""} />
       <input type="hidden" name="isActive" value={String(isActive)} />
       <input type="hidden" name="featured" value={String(featured)} />
+      <input type="hidden" name="freeShipping" value={String(freeShipping)} />
       <input
         type="hidden"
         name="sizes"
@@ -900,6 +904,14 @@ export function ProductForm({
                 onChange={setFeatured}
                 label="منتج مميز"
                 description="يظهر في قسم «الأكثر مبيعًا» بالصفحة الرئيسية"
+              />
+            </div>
+            <div className="border-t border-line/70 pt-5">
+              <Switch
+                checked={freeShipping}
+                onChange={setFreeShipping}
+                label="شحن مجاني لهذا المنتج"
+                description="لو كل منتجات الطلب عليها شحن مجاني، الشحن يبقى مجاني للطلب كله"
               />
             </div>
           </section>

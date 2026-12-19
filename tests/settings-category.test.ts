@@ -100,7 +100,7 @@ describe("settings schema", () => {
       homeSections: reordered,
     });
     expect(result.success).toBe(true);
-    expect(HOME_SECTION_IDS.length).toBe(6);
+    expect(HOME_SECTION_IDS.length).toBe(9);
   });
 
   it("rejects an empty maintenance message", () => {

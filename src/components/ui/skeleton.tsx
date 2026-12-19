@@ -11,9 +11,9 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function ProductCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-white">
+    <div className="overflow-hidden rounded-xl border border-line bg-white">
       <Skeleton className="aspect-square w-full rounded-none" />
-      <div className="space-y-2 p-2.5 sm:p-3">
+      <div className="space-y-2 p-3 sm:p-3.5">
         <Skeleton className="h-3.5 w-3/4" />
         <Skeleton className="h-4 w-1/2" />
         <div className="flex gap-1.5 pt-1">
@@ -28,7 +28,7 @@ export function ProductCardSkeleton() {
 
 export function ProductGridSkeleton({ count = 10 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
       {Array.from({ length: count }).map((_, i) => (
         <ProductCardSkeleton key={i} />
       ))}

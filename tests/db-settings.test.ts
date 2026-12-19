@@ -27,7 +27,8 @@ describe("getStoreSettings", () => {
     expect(settings.maintenanceMessage).toContain("تحديث المتجر");
     expect(settings.homeSections.map((s) => s.id)[0]).toBe("hero");
     expect(settings.homeSections.map((s) => s.id)).toContain("best_sellers");
-    expect(settings.homeSections).toHaveLength(6);
+    expect(settings.homeSections.map((s) => s.id)).toContain("deals");
+    expect(settings.homeSections).toHaveLength(9);
     expect(settings.bannerImages.length).toBeGreaterThan(0);
     expect(settings.offersEnabled).toBe(true);
     expect(settings.offersImage).toBeNull();
@@ -81,7 +82,7 @@ describe("getStoreSettings", () => {
     expect(settings.homeCategoriesCount).toBe("all");
   });
 
-  it("keeps the stored section order and appends new section ids", async () => {
+  it("keeps the stored section order and inserts new section ids at their default spot", async () => {
     const settings = await read([
       {
         key: "home_sections",
@@ -93,15 +94,46 @@ describe("getStoreSettings", () => {
     ]);
     expect(settings.homeSections.map((s) => s.id)).toEqual([
       "best_sellers",
-      "hero",
-      "categories",
+      "category_showcase",
       "new_arrivals",
       "why_us",
+      "faq",
       "cta",
+      "hero",
+      "categories",
+      "deals",
     ]);
     expect(settings.homeSections.find((s) => s.id === "hero")?.enabled).toBe(false);
-    // appended sections default to enabled
+    // inserted sections default to enabled
     expect(settings.homeSections.find((s) => s.id === "cta")?.enabled).toBe(true);
+    expect(settings.homeSections.find((s) => s.id === "deals")?.enabled).toBe(true);
+  });
+
+  it("upgrades a stored six-section list into the full default order", async () => {
+    const settings = await read([
+      {
+        key: "home_sections",
+        value: [
+          { id: "hero", enabled: true },
+          { id: "categories", enabled: true },
+          { id: "best_sellers", enabled: true },
+          { id: "new_arrivals", enabled: true },
+          { id: "why_us", enabled: true },
+          { id: "cta", enabled: true },
+        ],
+      },
+    ]);
+    expect(settings.homeSections.map((s) => s.id)).toEqual([
+      "hero",
+      "categories",
+      "deals",
+      "best_sellers",
+      "category_showcase",
+      "new_arrivals",
+      "why_us",
+      "faq",
+      "cta",
+    ]);
   });
 
   it("honors an explicitly empty banner_images array (hides the banner)", async () => {
@@ -142,7 +174,7 @@ describe("getStoreSettings", () => {
         ],
       },
     ]);
-    expect(settings.homeSections).toHaveLength(6);
+    expect(settings.homeSections).toHaveLength(9);
     expect(settings.homeSections.every((s) => s.enabled === true)).toBe(true);
   });
 

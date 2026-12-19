@@ -110,6 +110,80 @@ describe("cart quote — shipping fee", () => {
     expect(quote.total).toBe(950);
   });
 
+  it("waives shipping when every line is a free-shipping product", async () => {
+    state.fake = createFakeSupabase({
+      tables: {
+        products: {
+          data: [
+            { ...PRODUCT, free_shipping: true },
+            {
+              ...PRODUCT,
+              id: UUID2,
+              name: "بالطو",
+              price: 300,
+              free_shipping: true,
+            },
+          ],
+          error: null,
+        },
+      },
+    });
+    const quote = await getCartQuoteAction([
+      { productId: UUID, size: "M", quantity: 1 },
+      { productId: UUID2, size: "M", quantity: 1 },
+    ]);
+    expect(quote.lines.every((line) => line.freeShipping)).toBe(true);
+    expect(quote.shippingFee).toBe(0);
+    expect(quote.total).toBe(900);
+  });
+
+  it("charges shipping when a free-shipping product is mixed with a normal one", async () => {
+    state.fake = createFakeSupabase({
+      tables: {
+        products: {
+          data: [
+            { ...PRODUCT, free_shipping: true },
+            { ...PRODUCT, id: UUID2, name: "بالطو", price: 300 },
+          ],
+          error: null,
+        },
+      },
+    });
+    const quote = await getCartQuoteAction([
+      { productId: UUID, size: "M", quantity: 1 },
+      { productId: UUID2, size: "M", quantity: 1 },
+    ]);
+    expect(quote.lines[0]?.freeShipping).toBe(true);
+    expect(quote.lines[1]?.freeShipping).toBe(false);
+    expect(quote.shippingFee).toBe(SHIPPING_FEE);
+    expect(quote.total).toBe(950);
+  });
+
+  it("does not mark shipping pending in governorate mode for free-shipping-only carts", async () => {
+    state.fake = createFakeSupabase({
+      tables: {
+        products: {
+          data: [{ ...PRODUCT, free_shipping: true }],
+          error: null,
+        },
+        settings: {
+          data: [
+            { key: "shipping_mode", value: "governorates" },
+            { key: "shipping_fee", value: 50 },
+            { key: "free_shipping_threshold", value: 1000 },
+            { key: "governorate_fees", value: { القاهرة: 30 } },
+          ],
+          error: null,
+        },
+      },
+    });
+    const quote = await getCartQuoteAction([
+      { productId: UUID, size: "M", quantity: 1 },
+    ]);
+    expect(quote.shippingFee).toBe(0);
+    expect(quote.shippingPending).toBe(false);
+  });
+
   it("quotes per-governorate fees and marks the missing governorate as pending", async () => {
     const shippingRows = [
       { key: "shipping_mode", value: "governorates" },

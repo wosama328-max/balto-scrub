@@ -23,6 +23,8 @@ export type QuoteLine = {
   available: boolean;
   reason?: QuoteUnavailableReason;
   lineSubtotal: number | null;
+  /** true when the product is marked as free shipping by the admin. */
+  freeShipping: boolean;
 };
 
 export type CartQuote = {

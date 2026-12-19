@@ -158,6 +158,11 @@ export default async function AdminProductsPage() {
                       </td>
                       <td className="table-td font-bold tabular-nums text-brand-ink">
                         {formatPrice(product.price)}
+                        {product.freeShipping ? (
+                          <span className="mt-0.5 block text-[11px] font-semibold text-brand-ink">
+                            شحن مجاني
+                          </span>
+                        ) : null}
                       </td>
                       <td className="table-td tabular-nums text-muted">
                         {product.sourcing
@@ -299,6 +304,9 @@ export default async function AdminProductsPage() {
                       ) : (
                         <Badge variant="neutral">غير نشط</Badge>
                       )}
+                      {product.freeShipping ? (
+                        <Badge variant="success">شحن مجاني</Badge>
+                      ) : null}
                     </div>
                   </div>
                 </div>

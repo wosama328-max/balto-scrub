@@ -50,6 +50,8 @@ export type ProductRow = {
   old_price: number | string | null;
   is_active: boolean;
   featured: boolean;
+  /** When true, orders containing only free-shipping products ship free. */
+  free_shipping: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -88,6 +90,13 @@ export type ProductSizeRow = {
   stock: number;
 };
 
+export type SafkaRejectionReasonInfo = {
+  key?: string;
+  label_ar?: string;
+  note?: string;
+  type?: string;
+};
+
 export type OrderRow = {
   id: string;
   order_number: string;
@@ -98,9 +107,19 @@ export type OrderRow = {
   address: string;
   notes: string | null;
   subtotal: number;
+  shipping_fee: number;
+  discount: number;
+  coupon_code: string | null;
   total: number;
   status: OrderStatus;
   created_at: string;
+  /** Safka order link + latest status pushed by Safka's orderHook. */
+  safka_order_id: string | null;
+  safka_serial_number: string | null;
+  safka_status: string | null;
+  safka_status_ar: string | null;
+  safka_status_updated_at: string | null;
+  safka_rejection_reason: SafkaRejectionReasonInfo | null;
 };
 
 export type OrderItemRow = {
@@ -189,6 +208,7 @@ export type ProductSummary = {
   inStock: boolean;
   isActive: boolean;
   featured: boolean;
+  freeShipping: boolean;
   /** Dropshipping platform/cost — populated in admin queries only. */
   sourcing: ProductSourcingInfo | null;
 };
@@ -202,6 +222,40 @@ export type ProductDetails = ProductSummary & {
 };
 
 export type AdminOrder = OrderRow;
+
+export type CustomerRow = {
+  id: string;
+  phone: string;
+  full_name: string;
+  governorate: string;
+  city: string;
+  address: string;
+  orders_count: number;
+  total_spent: number | string;
+  first_order_at: string | null;
+  last_order_at: string | null;
+  notes: string | null;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type CustomerInfo = {
+  id: string;
+  phone: string;
+  fullName: string;
+  governorate: string;
+  city: string;
+  address: string;
+  ordersCount: number;
+  totalSpent: number;
+  firstOrderAt: string | null;
+  lastOrderAt: string | null;
+  notes: string | null;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+};
 
 export type OrderWithItems = {
   order: OrderRow;

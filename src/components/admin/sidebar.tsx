@@ -13,9 +13,11 @@ import {
   Menu,
   MessageSquare,
   Package,
+  PlugZap,
   ReceiptText,
   Settings,
   Tag,
+  Users,
   X,
 } from "lucide-react";
 import { adminLogoutAction } from "@/actions/admin/auth";
@@ -27,10 +29,12 @@ const NAV_ITEMS = [
   { href: "/admin", label: "لوحة التحكم", icon: LayoutDashboard, exact: true },
   { href: "/admin/analytics", label: "التحليلات", icon: Activity, exact: false },
   { href: "/admin/orders", label: "الطلبات", icon: ReceiptText, exact: false, badge: true },
+  { href: "/admin/customers", label: "العملاء", icon: Users, exact: false },
   { href: "/admin/products", label: "المنتجات", icon: Package, exact: false },
   { href: "/admin/categories", label: "التصنيفات", icon: LayoutList, exact: false },
   { href: "/admin/coupons", label: "أكواد الخصم", icon: Tag, exact: false },
   { href: "/admin/reviews", label: "التقييمات", icon: MessageSquare, exact: false },
+  { href: "/admin/safka", label: "ربط صفقة", icon: PlugZap, exact: false },
   { href: "/admin/settings", label: "الإعدادات", icon: Settings, exact: false },
 ];
 

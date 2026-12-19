@@ -100,11 +100,14 @@ export function hasGovernorateFee(
 export function calcShippingFee(
   config: ShippingConfig,
   subtotal: number,
-  governorate?: string | null
+  governorate?: string | null,
+  /** true when EVERY line in the cart is a free-shipping product. */
+  allItemsFreeShipping = false
 ): number {
   const safeSubtotal =
     Number.isFinite(subtotal) && subtotal > 0 ? subtotal : 0;
 
+  if (allItemsFreeShipping) return 0;
   if (config.mode === "free") return 0;
   if (
     config.freeShippingThreshold > 0 &&
@@ -133,8 +136,10 @@ export function calcShippingFee(
  */
 export function isShippingFreeForAll(
   config: ShippingConfig,
-  subtotal: number
+  subtotal: number,
+  allItemsFreeShipping = false
 ): boolean {
+  if (allItemsFreeShipping) return true;
   if (config.mode === "free") return true;
   const safeSubtotal =
     Number.isFinite(subtotal) && subtotal > 0 ? subtotal : 0;
@@ -164,9 +169,10 @@ export function isShippingFreeForAll(
  */
 export function shippingEstimate(
   config: ShippingConfig,
-  subtotal: number
+  subtotal: number,
+  allItemsFreeShipping = false
 ): { kind: "free" | "flat" | "from"; amount: number } {
-  if (isShippingFreeForAll(config, subtotal)) {
+  if (isShippingFreeForAll(config, subtotal, allItemsFreeShipping)) {
     return { kind: "free", amount: 0 };
   }
   if (config.mode === "governorates") {
@@ -178,7 +184,10 @@ export function shippingEstimate(
     ];
     return { kind: "from", amount: Math.min(...fees) };
   }
-  return { kind: "flat", amount: calcShippingFee(config, subtotal) };
+  return {
+    kind: "flat",
+    amount: calcShippingFee(config, subtotal, null, allItemsFreeShipping),
+  };
 }
 
 /** Sorted governorates list for the admin per-governorate editor. */

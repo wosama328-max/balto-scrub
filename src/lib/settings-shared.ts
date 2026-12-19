@@ -14,21 +14,27 @@ import {
 
 export const HOME_SECTION_IDS = [
   "hero",
-  "best_sellers",
   "categories",
+  "deals",
+  "best_sellers",
+  "category_showcase",
   "new_arrivals",
   "why_us",
+  "faq",
   "cta",
 ] as const;
 
 export type HomeSectionId = (typeof HOME_SECTION_IDS)[number];
 
 export const HOME_SECTION_LABELS: Record<HomeSectionId, string> = {
-  hero: "بانر صور المنتجات",
-  best_sellers: "الأكثر مبيعًا",
+  hero: "الواجهة الرئيسية (Hero)",
   categories: "التصنيفات",
+  deals: "العروض والخصومات",
+  best_sellers: "الأكثر مبيعًا",
+  category_showcase: "تسوق حسب القسم",
   new_arrivals: "وصل حديثًا",
   why_us: "لماذا bitora",
+  faq: "الأسئلة الشائعة",
   cta: "دعوة للتسوق (CTA)",
 };
 

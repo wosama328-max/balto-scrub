@@ -11,9 +11,15 @@ import {
 } from "lucide-react";
 import { getOrderById, orderItemImageUrl } from "@/lib/db/orders";
 import { getStoreSettings } from "@/lib/db/settings";
+import {
+  getSafkaOrderEventsAdmin,
+  getSafkaProductLinksByProductIds,
+  type SafkaProductLink,
+} from "@/lib/db/safka";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { OrderStatusSelect } from "@/components/admin/order-status-select";
 import { PlatformBadge } from "@/components/admin/platform-badge";
+import { SafkaOrderLink } from "@/components/admin/safka-order-link";
 import { formatDateTime, formatPrice } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +41,15 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
 
   const { order, items } = result;
   const platforms = settings.productPlatforms;
+
+  const [safkaEvents, safkaLinks] = await Promise.all([
+    getSafkaOrderEventsAdmin(id, 10).catch(() => []),
+    getSafkaProductLinksByProductIds(
+      items
+        .map((item) => item.product_id)
+        .filter((productId): productId is string => Boolean(productId))
+    ).catch(() => new Map<string, SafkaProductLink>()),
+  ]);
 
   const itemsRevenue = items.reduce((sum, item) => sum + item.subtotal, 0);
   const itemsCost = items.reduce(
@@ -77,7 +92,14 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
             </h2>
 
             <ul className="divide-y divide-line/70">
-              {items.map((item) => (
+              {items.map((item) => {
+                const safkaLink = item.product_id
+                  ? safkaLinks.get(item.product_id)
+                  : undefined;
+                const safkaVariant = safkaLink?.properties.find(
+                  (property) => property.size === item.size
+                );
+                return (
                 <li
                   key={item.id}
                   className="flex items-center gap-4 px-5 py-4 sm:px-6"
@@ -172,13 +194,44 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                         </a>
                       ) : null}
                     </div>
+                    {safkaLink ? (
+                      <p className="mt-1.5 text-[11px] leading-5 text-muted">
+                        كود صفقة:{" "}
+                        <span className="font-mono text-ink/80" dir="ltr">
+                          {safkaLink.safka_product_id}
+                        </span>
+                        {safkaLink.barcode ? (
+                          <>
+                            {" "}
+                            · باركود:{" "}
+                            <span className="font-mono">{safkaLink.barcode}</span>
+                          </>
+                        ) : null}
+                        {safkaVariant ? (
+                          <>
+                            {" "}
+                            · الخيار في صفقة:{" "}
+                            <span className="font-semibold text-ink/80">
+                              {safkaVariant.key}
+                            </span>
+                            {safkaVariant.propertyId ? (
+                              <span className="font-mono" dir="ltr">
+                                {" "}
+                                ({safkaVariant.propertyId})
+                              </span>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
                   </div>
 
                   <p className="shrink-0 text-sm font-bold tabular-nums text-brand-ink">
                     {formatPrice(item.subtotal)}
                   </p>
                 </li>
-              ))}
+                );
+              })}
             </ul>
 
             <div className="space-y-2.5 border-t border-line bg-surface/60 px-5 py-4 sm:px-6">
@@ -188,6 +241,24 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                   {formatPrice(order.subtotal)}
                 </span>
               </div>
+              {order.discount > 0 ? (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted">
+                    الخصم{order.coupon_code ? ` (${order.coupon_code})` : ""}
+                  </span>
+                  <span className="font-semibold tabular-nums text-brand-ink">
+                    −{formatPrice(order.discount)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">الشحن</span>
+                <span className="font-semibold tabular-nums">
+                  {order.shipping_fee === 0
+                    ? "مجاني"
+                    : formatPrice(order.shipping_fee)}
+                </span>
+              </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted">تكلفة المنتجات (للمورد)</span>
                 <span className="font-semibold tabular-nums text-muted">
@@ -195,7 +266,9 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted">صافي ربح الطلب</span>
+                <span className="text-muted">
+                  صافي ربح الطلب (بدون الشحن)
+                </span>
                 <span
                   className={
                     itemsProfit < 0
@@ -220,7 +293,8 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
           </div>
         </div>
 
-        {/* Customer */}
+        {/* Customer + Safka */}
+        <div className="space-y-6">
         <aside className="card-surface p-5 sm:p-6">
           <h2 className="mb-5 font-bold">بيانات العميل</h2>
 
@@ -245,6 +319,12 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                   >
                     {order.phone}
                   </a>
+                  <Link
+                    href={`/admin/customers?q=${encodeURIComponent(order.phone)}`}
+                    className="mt-1 block text-[11px] font-semibold text-brand-ink hover:underline"
+                  >
+                    عرض ملف العميل في CRM
+                  </Link>
                 </dd>
               </div>
             </div>
@@ -277,6 +357,56 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
             ) : null}
           </dl>
         </aside>
+
+        <aside className="card-surface p-5 sm:p-6">
+          <h2 className="mb-4 font-bold">ربط صفقة</h2>
+          <SafkaOrderLink
+            orderId={order.id}
+            initialSerial={order.safka_serial_number}
+            safkaStatus={order.safka_status}
+            safkaStatusAr={order.safka_status_ar}
+            safkaStatusUpdatedAt={order.safka_status_updated_at}
+            rejectionReason={order.safka_rejection_reason}
+          />
+
+          {safkaEvents.length > 0 ? (
+            <div className="mt-5 border-t border-line pt-4">
+              <h3 className="text-xs font-bold text-ink/80">
+                آخر تحديثات الويبهوك ({safkaEvents.length})
+              </h3>
+              <ul className="mt-2.5 space-y-2">
+                {safkaEvents.map((event) => (
+                  <li
+                    key={event.id}
+                    className="rounded-lg border border-line bg-surface/60 px-3 py-2 text-[11px] leading-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-semibold text-ink/85">
+                        {event.status_ar || event.status || "—"}
+                      </span>
+                      <span className="text-muted">
+                        {event.created_at
+                          ? formatDateTime(event.created_at)
+                          : ""}
+                      </span>
+                    </div>
+                    {event.previous_status ? (
+                      <p className="mt-0.5 text-muted">
+                        من: {event.previous_status}
+                      </p>
+                    ) : null}
+                    {!event.matched ? (
+                      <p className="mt-0.5 text-warning">
+                        لم يُطابق طلبًا وقت وصوله
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </aside>
+        </div>
       </div>
     </div>
   );

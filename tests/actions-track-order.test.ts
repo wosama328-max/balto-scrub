@@ -117,6 +117,48 @@ describe("trackOrderAction", () => {
     });
   });
 
+  it("maps Safka detailed status and rejection reason when present", async () => {
+    state.fake = createFakeSupabase({
+      rpc: {
+        track_order: () => ({
+          data: {
+            order_number: "BT-100050",
+            status: "cancelled",
+            created_at: "2026-12-19T10:00:00Z",
+            subtotal: 300,
+            total: 350,
+            safka_status: "declined1",
+            safka_status_ar: "ملغي",
+            safka_status_updated_at: "2026-12-19T12:00:00Z",
+            safka_rejection_reason: {
+              key: "unable_to_reach",
+              label_ar: "تعذر الوصول للعميل",
+              note: "العميل لم يرد",
+              type: "cancel",
+            },
+            items: [],
+          },
+          error: null,
+        }),
+      },
+    });
+
+    const result = await trackOrderAction(
+      { status: "idle" },
+      makeForm("BT-100050", "01012345678")
+    );
+    expect(result.status).toBe("success");
+    expect(result.order?.safkaStatus).toBe("declined1");
+    expect(result.order?.safkaStatusAr).toBe("ملغي");
+    expect(result.order?.safkaStatusUpdatedAt).toBe("2026-12-19T12:00:00Z");
+    expect(result.order?.safkaRejectionReason).toEqual({
+      key: "unable_to_reach",
+      label_ar: "تعذر الوصول للعميل",
+      note: "العميل لم يرد",
+      type: "cancel",
+    });
+  });
+
   it("guides to the SQL file when the track_order function is missing", async () => {
     state.fake = createFakeSupabase({
       rpc: {

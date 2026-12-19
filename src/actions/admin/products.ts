@@ -116,6 +116,7 @@ export async function saveProductAction(
     oldPrice: oldPriceRaw === "" ? null : oldPriceRaw,
     isActive: formData.get("isActive") === "true",
     featured: formData.get("featured") === "true",
+    freeShipping: formData.get("freeShipping") === "true",
     sizes: sizesParsed,
     colors: colorsParsed,
   });
@@ -221,6 +222,7 @@ export async function saveProductAction(
     old_price: data.oldPrice,
     is_active: data.isActive,
     featured: data.featured,
+    free_shipping: data.freeShipping,
   };
 
   // ---- create or update ----

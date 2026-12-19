@@ -179,6 +179,40 @@ function TrackResult({ order }: { order: TrackedOrder }) {
         </div>
       )}
 
+      {/* Detailed Safka shipment status (pushed by orderHook) */}
+      {order.safkaStatusAr || order.safkaStatus ? (
+        <div className="rounded-lg border border-info/25 bg-info/5 px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-ink">
+              حالة الشحنة:{" "}
+              <span className="text-info">
+                {order.safkaStatusAr || order.safkaStatus}
+              </span>
+            </span>
+            {order.safkaStatusUpdatedAt ? (
+              <span className="text-[11px] text-muted">
+                {formatDateTime(order.safkaStatusUpdatedAt)}
+              </span>
+            ) : null}
+          </div>
+          {order.safkaRejectionReason &&
+          (order.safkaRejectionReason.label_ar ||
+            order.safkaRejectionReason.note) ? (
+            <p className="mt-2 border-t border-info/15 pt-2 text-xs leading-6 text-danger">
+              {order.safkaRejectionReason.type === "return"
+                ? "سبب الاسترجاع"
+                : "سبب الإلغاء"}
+              :{" "}
+              {order.safkaRejectionReason.label_ar ||
+                order.safkaRejectionReason.key}
+              {order.safkaRejectionReason.note
+                ? ` — ${order.safkaRejectionReason.note}`
+                : ""}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Items */}
       <div>
         <h3 className="text-sm font-bold">محتويات الطلب</h3>

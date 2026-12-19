@@ -18,6 +18,7 @@ function makeItem(overrides: Partial<CartItem> = {}): CartItem {
     price: 850,
     quantity: 1,
     maxStock: 10,
+    freeShipping: false,
     ...overrides,
   };
 }
@@ -33,6 +34,7 @@ function makeInput(overrides: Partial<AddCartItemInput> = {}): AddCartItemInput 
     price: 850,
     quantity: 1,
     maxStock: 10,
+    freeShipping: false,
     ...overrides,
   };
 }

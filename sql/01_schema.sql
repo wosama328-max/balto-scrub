@@ -54,9 +54,10 @@ create table if not exists public.products (
   price       numeric(10,2) not null check (price >= 0),
   old_price   numeric(10,2) check (old_price is null or old_price > 0),
   sort_order  integer not null default 0,
-  is_active   boolean not null default true,
-  featured    boolean not null default false,
-  created_at  timestamptz not null default now(),
+  is_active     boolean not null default true,
+  featured      boolean not null default false,
+  free_shipping boolean not null default false,
+  created_at    timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
 
@@ -71,6 +72,7 @@ alter table public.products add column if not exists gender text;
 alter table public.products add column if not exists fit text;
 alter table public.products add column if not exists usage_note text;
 alter table public.products add column if not exists sort_order integer not null default 0;
+alter table public.products add column if not exists free_shipping boolean not null default false;
 
 -- ------------------------------------------------------------
 -- product_sourcing (dropshipping: Tajer / Safqa platform + real cost)

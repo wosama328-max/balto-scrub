@@ -51,6 +51,7 @@ type QuoteProductRow = {
   price: number | string;
   old_price: number | string | null;
   is_active: boolean;
+  free_shipping: boolean;
   product_images: {
     storage_path: string;
     sort_order: number;
@@ -101,7 +102,7 @@ export async function getCartQuoteAction(
   const { data, error } = await supabase
     .from("products")
     .select(
-      "id, name, slug, price, old_price, is_active, product_images(storage_path, sort_order, created_at, color), product_sizes(size, stock), product_colors(name, hex)"
+      "id, name, slug, price, old_price, is_active, free_shipping, product_images(storage_path, sort_order, created_at, color), product_sizes(size, stock), product_colors(name, hex)"
     )
     .in("id", ids);
 
@@ -128,6 +129,7 @@ export async function getCartQuoteAction(
     available: false,
     reason,
     lineSubtotal: null,
+    freeShipping: false,
   });
 
   const quoteLines: QuoteLine[] = parsed.data.map((line) => {
@@ -180,6 +182,7 @@ export async function getCartQuoteAction(
         available: false,
         reason: "OUT_OF_STOCK",
         lineSubtotal: null,
+        freeShipping: Boolean(product.free_shipping),
       };
     }
 
@@ -193,6 +196,7 @@ export async function getCartQuoteAction(
       stock: sizeRow.stock,
       available: true,
       lineSubtotal: Math.round(price * line.quantity * 100) / 100,
+      freeShipping: Boolean(product.free_shipping),
     };
   });
 
@@ -210,14 +214,25 @@ export async function getCartQuoteAction(
     (GOVERNORATES as readonly string[]).includes(governorate)
       ? governorate
       : null;
+  // Whole order ships free only when EVERY line is a free-shipping product
+  // (mirrored in create_order RPC — sql/15_free_shipping_profit_crm.sql).
+  const allFreeShipping =
+    allAvailable &&
+    quoteLines.length > 0 &&
+    quoteLines.every((l) => l.freeShipping);
   const shippingFee = allAvailable
-    ? calcShippingFee(settings.shipping, subtotal, validGovernorate)
+    ? calcShippingFee(
+        settings.shipping,
+        subtotal,
+        validGovernorate,
+        allFreeShipping
+      )
     : 0;
   const shippingPending =
     allAvailable &&
     settings.shipping.mode === "governorates" &&
     validGovernorate === null &&
-    !isShippingFreeForAll(settings.shipping, subtotal);
+    !isShippingFreeForAll(settings.shipping, subtotal, allFreeShipping);
 
   return {
     lines: quoteLines,

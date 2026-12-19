@@ -63,7 +63,8 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
   };
 
   // Home sections: stored order wins; any NEW section ids added in a
-  // future app version are appended (enabled) so they still show up.
+  // future app version are inserted (enabled) right after their nearest
+  // preceding default section so they show up in a sensible spot.
   let homeSections: HomeSectionSetting[] = DEFAULT_HOME_SECTIONS;
   const raw = map.get("home_sections");
   if (Array.isArray(raw)) {
@@ -75,9 +76,25 @@ function mergeSettings(rows: SettingsRow[]): StoreSettings {
         typeof (s as HomeSectionSetting).enabled === "boolean"
     );
     if (stored.length > 0) {
-      const seen = new Set(stored.map((s) => s.id));
-      const missing = DEFAULT_HOME_SECTIONS.filter((s) => !seen.has(s.id));
-      homeSections = [...stored, ...missing];
+      const merged = stored.slice();
+      const seen = new Set(merged.map((s) => s.id));
+      DEFAULT_HOME_SECTIONS.forEach((section, defaultIndex) => {
+        if (seen.has(section.id)) return;
+        // Walk backwards through the default order to find the closest
+        // section that already exists in the stored list.
+        let insertAt: number | null = null;
+        for (let i = defaultIndex - 1; i >= 0; i--) {
+          const prevId = DEFAULT_HOME_SECTIONS[i]?.id;
+          const pos = merged.findIndex((s) => s.id === prevId);
+          if (pos !== -1) {
+            insertAt = pos + 1;
+            break;
+          }
+        }
+        merged.splice(insertAt ?? 0, 0, section);
+        seen.add(section.id);
+      });
+      homeSections = merged;
     }
   }
 

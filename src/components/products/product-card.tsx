@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { ShoppingCart } from "lucide-react";
+import { ShoppingCart, Truck } from "lucide-react";
 import { Price } from "@/components/ui/price";
 import { WishlistButton } from "@/components/products/wishlist-button";
 import { useToast } from "@/components/ui/toast";
@@ -48,6 +48,7 @@ export function ProductCard({
       price: product.price,
       quantity: 1,
       maxStock: selected.stock,
+      freeShipping: product.freeShipping,
     });
     trackAnalyticsEvent({
       eventType: "add_to_cart",
@@ -71,7 +72,7 @@ export function ProductCard({
   }
 
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-lg border border-line bg-white transition-shadow hover:shadow-card-hover">
+    <div className="group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-all duration-300 hover:border-brand-line hover:shadow-card-hover">
       {/* Image */}
       <Link
         href={`/products/${product.slug}`}
@@ -109,7 +110,7 @@ export function ProductCard({
         )}
 
         {product.hasDiscount ? (
-          <span className="absolute top-2 start-2 rounded-md bg-brand px-1.5 py-0.5 text-[10px] font-bold text-ink">
+          <span className="absolute top-2 start-2 z-10 rounded-md bg-brand px-2 py-0.5 text-[10px] font-extrabold text-ink shadow-sm">
             خصم {product.discountPercent}%
           </span>
         ) : null}
@@ -124,10 +125,10 @@ export function ProductCard({
       </Link>
 
       {/* Body */}
-      <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:p-3">
+      <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-3.5">
         <Link
           href={`/products/${product.slug}`}
-          className="line-clamp-1 text-sm font-semibold leading-5 text-ink transition-colors hover:text-brand-ink"
+          className="line-clamp-2 min-h-10 text-[13px] font-semibold leading-5 text-ink transition-colors hover:text-brand-ink sm:text-sm"
         >
           {product.name}
         </Link>
@@ -138,7 +139,19 @@ export function ProductCard({
             .join(" · ")}
         </p>
 
-        <Price price={product.price} oldPrice={product.oldPrice} size="sm" />
+        <Price
+          price={product.price}
+          oldPrice={product.oldPrice}
+          size="sm"
+          className="mt-0.5"
+        />
+
+        {product.freeShipping ? (
+          <span className="inline-flex w-fit items-center gap-1 rounded-md bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-ink">
+            <Truck className="size-3" aria-hidden />
+            شحن مجاني
+          </span>
+        ) : null}
 
         {/* Colors hint — desktop only (kept compact on mobile) */}
         {product.colors.length > 0 ? (
@@ -192,11 +205,11 @@ export function ProductCard({
         ) : null}
 
         {/* Action */}
-        <div className="mt-auto pt-1.5">
+        <div className="mt-auto pt-2">
           {needsOptions ? (
             <Link
               href={`/products/${product.slug}`}
-              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-line bg-white text-xs font-bold text-ink transition-colors hover:border-brand-line hover:text-brand-ink"
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-xs font-bold text-ink transition-colors hover:border-brand-line hover:text-brand-ink"
             >
               اختر المواصفات
             </Link>
@@ -205,7 +218,7 @@ export function ProductCard({
               type="button"
               onClick={handleAdd}
               disabled={!anyInStock}
-              className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-brand text-xs font-bold text-ink transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-brand text-xs font-bold text-ink transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShoppingCart className="size-3.5" aria-hidden />
               أضف للسلة
@@ -220,13 +233,16 @@ export function ProductCard({
 export function ProductGrid({
   products,
   eagerCount = 0,
+  columnsClassName = "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5",
 }: {
   products: ProductSummary[];
   /** How many leading cards to eager-load (above-the-fold rows only). */
   eagerCount?: number;
+  /** Override responsive column counts when embedded in a narrow column. */
+  columnsClassName?: string;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 xl:grid-cols-5">
+    <div className={cn("grid gap-3 sm:gap-4", columnsClassName)}>
       {products.map((product, index) => (
         <ProductCard
           key={product.id}

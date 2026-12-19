@@ -77,11 +77,22 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
   const { items, count, subtotal } = useCart();
   const { toast } = useToast();
 
-  const shippingFee = calcShippingFee(shipping, subtotal);
+  const allFreeShipping =
+    items.length > 0 && items.every((item) => item.freeShipping);
+  const shippingFee = calcShippingFee(
+    shipping,
+    subtotal,
+    null,
+    allFreeShipping
+  );
   // Per-governorate mode: the exact fee is only known after choosing the
   // governorate on checkout, so the cart total excludes shipping.
   const freeForEveryone = shipping.mode === "free";
-  const freeForAll = isShippingFreeForAll(shipping, subtotal);
+  const freeForAll = isShippingFreeForAll(
+    shipping,
+    subtotal,
+    allFreeShipping
+  );
   const perGovernorate =
     shipping.mode === "governorates" && !freeForAll;
   const showFreeBar =
@@ -187,6 +198,14 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
                       ) : null}
                       <span className="mx-2 text-line">|</span>
                       {formatPrice(item.price)} للقطعة
+                      {item.freeShipping ? (
+                        <>
+                          <span className="mx-2 text-line">|</span>
+                          <span className="font-semibold text-brand-ink">
+                            شحن مجاني
+                          </span>
+                        </>
+                      ) : null}
                     </p>
                   </div>
                   <button
@@ -248,13 +267,15 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
           <h2 className="text-lg font-bold">ملخص الطلب</h2>
 
           <div className="mt-4">
-            {freeForEveryone ? (
+            {freeForEveryone || allFreeShipping ? (
               <div
                 className="flex items-center gap-2 rounded-lg border border-brand-line bg-brand-soft/60 p-3.5 text-xs font-semibold leading-5 text-brand-ink"
                 role="status"
               >
                 <Truck className="size-4 shrink-0" aria-hidden />
-                الشحن مجاني على كل الطلبات 🎉
+                {allFreeShipping
+                  ? "الشحن مجاني على كل منتجات الطلب 🎉"
+                  : "الشحن مجاني على كل الطلبات 🎉"}
               </div>
             ) : showFreeBar ? (
               <FreeShippingBar subtotal={subtotal} shipping={shipping} />

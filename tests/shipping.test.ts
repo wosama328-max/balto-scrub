@@ -135,6 +135,16 @@ describe("calcShippingFee", () => {
     expect(calcShippingFee(base, Number.NaN)).toBe(50);
   });
 
+  it("waives the fee when every cart item is free-shipping", () => {
+    expect(calcShippingFee(base, 100, null, true)).toBe(0);
+    const config: ShippingConfig = {
+      ...base,
+      mode: "governorates",
+      governorateFees: { القاهرة: 30 },
+    };
+    expect(calcShippingFee(config, 100, "القاهرة", true)).toBe(0);
+  });
+
   it("falls back to zero when the flat fee is invalid", () => {
     const config: ShippingConfig = { ...base, flatFee: -10 };
     expect(calcShippingFee(config, 600)).toBe(0);
@@ -162,6 +172,14 @@ describe("isShippingFreeForAll", () => {
     expect(isShippingFreeForAll({ ...base, mode: "free" }, 100)).toBe(true);
     expect(isShippingFreeForAll(base, 1000)).toBe(true);
     expect(isShippingFreeForAll(base, 600)).toBe(false);
+  });
+
+  it("is true when every cart item is free-shipping", () => {
+    expect(isShippingFreeForAll(base, 100, true)).toBe(true);
+    expect(shippingEstimate(base, 100, true)).toEqual({
+      kind: "free",
+      amount: 0,
+    });
   });
 
   it("is true when every possible fee is zero", () => {

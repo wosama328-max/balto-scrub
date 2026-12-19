@@ -83,6 +83,7 @@ export const productFormSchema = z
       .nullable(),
     isActive: z.boolean(),
     featured: z.boolean(),
+    freeShipping: z.boolean().default(false),
     sizes: z
       .array(productSizeSchema)
       .min(1, "أضف مقاسًا واحدًا على الأقل")

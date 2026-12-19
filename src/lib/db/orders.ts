@@ -35,9 +35,24 @@ function mapOrder(row: Record<string, unknown>): OrderRow {
     address: String(row.address),
     notes: (row.notes as string | null) ?? null,
     subtotal: toNumber(row.subtotal as number | string),
+    shipping_fee: toNumber(row.shipping_fee as number | string),
+    discount: toNumber(row.discount as number | string),
+    coupon_code: (row.coupon_code as string | null) ?? null,
     total: toNumber(row.total as number | string),
     status: row.status as OrderStatus,
     created_at: String(row.created_at),
+    safka_order_id: (row.safka_order_id as string | null) ?? null,
+    safka_serial_number: (row.safka_serial_number as string | null) ?? null,
+    safka_status: (row.safka_status as string | null) ?? null,
+    safka_status_ar: (row.safka_status_ar as string | null) ?? null,
+    safka_status_updated_at:
+      (row.safka_status_updated_at as string | null) ?? null,
+    safka_rejection_reason:
+      row.safka_rejection_reason &&
+      typeof row.safka_rejection_reason === "object" &&
+      !Array.isArray(row.safka_rejection_reason)
+        ? (row.safka_rejection_reason as OrderRow["safka_rejection_reason"])
+        : null,
   };
 }
 
@@ -182,6 +197,19 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       };
     }),
   };
+}
+
+/** All orders for one phone number (customer CRM profile). */
+export async function getOrdersByPhone(phone: string): Promise<AdminOrder[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*")
+    .eq("phone", phone)
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(`Failed to load customer orders: ${error.message}`);
+  return (data ?? []).map((row) => mapOrder(row as Record<string, unknown>));
 }
 
 /** Image URL helper for order item snapshots. */

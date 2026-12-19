@@ -54,6 +54,7 @@ export function AddToCartPanel({ product }: { product: ProductDetails }) {
       price: product.price,
       quantity,
       maxStock: selected.stock,
+      freeShipping: product.freeShipping,
     });
     trackAnalyticsEvent({
       eventType: "add_to_cart",

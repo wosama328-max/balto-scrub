@@ -20,6 +20,8 @@ export type CartItem = {
   price: number;
   quantity: number;
   maxStock: number;
+  /** Display hint only — the server quote is authoritative. */
+  freeShipping: boolean;
 };
 
 export type AddCartItemInput = {
@@ -32,6 +34,7 @@ export type AddCartItemInput = {
   price: number;
   quantity: number;
   maxStock: number;
+  freeShipping?: boolean;
 };
 
 const STORAGE_KEY = "balto-scrub-cart-v1";
@@ -63,6 +66,8 @@ function normalize(item: CartItem): CartItem {
   return {
     ...item,
     color: item.color ?? null,
+    // Older localStorage carts have no flag — default to false.
+    freeShipping: item.freeShipping === true,
     quantity: Math.min(
       Math.max(1, Math.floor(item.quantity)),
       Math.max(1, Math.min(item.maxStock, MAX_QTY_PER_LINE))
@@ -141,6 +146,7 @@ export function mergeCartItem(
       {
         ...input,
         color,
+        freeShipping: input.freeShipping === true,
         quantity: Math.min(Math.max(1, input.quantity), cap),
       },
     ];
@@ -152,6 +158,7 @@ export function mergeCartItem(
     ...existing,
     price: input.price,
     image: input.image ?? existing.image,
+    freeShipping: input.freeShipping === true,
     quantity: Math.min(existing.quantity + input.quantity, cap),
   };
   return next;
@@ -207,6 +214,7 @@ export const cartStore = {
       color: string | null;
       price: number;
       maxStock: number;
+      freeShipping?: boolean;
     }[]
   ): void {
     if (lines.length === 0) return;
@@ -221,6 +229,10 @@ export const cartStore = {
           ...item,
           price: line.price,
           maxStock,
+          freeShipping:
+            typeof line.freeShipping === "boolean"
+              ? line.freeShipping
+              : item.freeShipping,
           quantity: Math.min(
             item.quantity,
             Math.max(1, Math.min(maxStock, MAX_QTY_PER_LINE))
