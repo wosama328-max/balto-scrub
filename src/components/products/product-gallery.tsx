@@ -60,20 +60,21 @@ export function ProductGallery({
 
   return (
     <div className="min-w-0 max-w-full space-y-3">
-      {/* Main media */}
-      <div className="group relative aspect-[4/5] overflow-hidden rounded-xl border border-line bg-surface">
+      {/* Main media — card height follows the image so there is no letterboxing */}
+      <div className="group relative overflow-hidden rounded-xl border border-line bg-surface">
         {active?.type === "image" ? (
           <Image
             key={active.id}
             src={active.url}
             alt={active.alt ?? name}
-            fill
+            width={1200}
+            height={1500}
             priority
             sizes="(max-width: 1024px) 100vw, 50vw"
-            className="object-cover"
+            className="block h-auto w-full object-contain"
           />
         ) : active?.type === "video" ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black">
+          <div className="relative flex aspect-video items-center justify-center bg-black">
             <video
               key={active.id}
               src={active.url}
@@ -86,9 +87,9 @@ export function ProductGallery({
             />
           </div>
         ) : (
-          <div className="absolute inset-0 grid place-items-center bg-surface p-8">
+          <div className="grid aspect-[4/5] place-items-center bg-surface p-8">
             <Image
-              src="/bitora-logo.png"
+              src="/bitora-mark-v2.png"
               alt={name}
               width={160}
               height={160}
@@ -159,7 +160,7 @@ export function ProductGallery({
                   alt={item.alt ?? `${name} — صورة ${index + 1}`}
                   fill
                   sizes="80px"
-                  className="object-cover"
+                  className="object-contain"
                 />
               ) : (
                 <span className="grid size-full place-items-center bg-ink text-white">

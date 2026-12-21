@@ -26,7 +26,7 @@ function money(value: number): string {
 
 export function buildOrderTelegramMessage(data: OrderNotificationData): string {
   const lines: string[] = [
-    `<b>🛒 طلب جديد على متجر bitora</b>`,
+    `<b>🛒 طلب جديد على متجر Bitora</b>`,
     ``,
     `<b>رقم الطلب:</b> <code>${escapeTelegramHtml(data.orderNumber)}</code>`,
     `<b>العميل:</b> ${escapeTelegramHtml(data.customerName)}`,

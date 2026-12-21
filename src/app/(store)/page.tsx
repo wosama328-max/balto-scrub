@@ -23,6 +23,17 @@ import { getSiteUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * The banner sits on white, so the section right below it takes the surface
+ * tone (the light "dark white" used across the store) and the page then reads
+ * as section-after-section. Applied to whichever section renders first, so it
+ * still works when a section above it is empty and renders nothing.
+ */
+const HOME_FLOW_CLASS =
+  "[&>section:first-child]:border-y [&>section:first-child]:border-line [&>section:first-child]:bg-surface " +
+  "[&>section:first-child_.container-page]:pt-8 [&>section:first-child_.container-page]:pb-14 " +
+  "sm:[&>section:first-child_.container-page]:pt-10 sm:[&>section:first-child_.container-page]:pb-16";
+
 /* ------------------------------------------------------------
    Sections — each resilient (a DB hiccup degrades gracefully)
    ------------------------------------------------------------ */
@@ -32,8 +43,6 @@ function renderSection(
   settings: StoreSettings
 ): ReactElement | null {
   switch (id) {
-    case "hero":
-      return <Hero slides={settings.bannerImages} />;
     case "categories":
       return (
         <Suspense fallback={<CategoriesSectionSkeleton />}>
@@ -107,7 +116,7 @@ export default async function HomePage() {
         name: SITE.name,
         alternateName: SITE.nameLatin,
         url: siteUrl,
-        logo: `${siteUrl}/bitora-logo.png`,
+        logo: `${siteUrl}/bitora-mark-v2.png`,
         description: SITE.description,
         areaServed: "EG",
       },
@@ -131,6 +140,8 @@ export default async function HomePage() {
   };
 
   const sections = settings.homeSections.filter((s) => s.enabled);
+  const heroEnabled = sections.some((section) => section.id === "hero");
+  const contentSections = sections.filter((section) => section.id !== "hero");
 
   return (
     <>
@@ -141,10 +152,14 @@ export default async function HomePage() {
         }}
       />
 
-      {sections.map((section) => {
-        const node = renderSection(section.id, settings);
-        return node ? <Fragment key={section.id}>{node}</Fragment> : null;
-      })}
+      {heroEnabled ? <Hero slides={settings.bannerImages} /> : null}
+
+      <div className={HOME_FLOW_CLASS}>
+        {contentSections.map((section) => {
+          const node = renderSection(section.id, settings);
+          return node ? <Fragment key={section.id}>{node}</Fragment> : null;
+        })}
+      </div>
     </>
   );
 }

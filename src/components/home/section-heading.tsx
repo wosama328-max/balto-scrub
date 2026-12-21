@@ -2,11 +2,10 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Shared section header: kicker + title + optional description + "view all" link. */
+/** Shared section header: kicker + title + "view all" link on the same row. */
 export function SectionHeading({
   kicker,
   title,
-  description,
   href,
   linkLabel = "عرض الكل",
   align = "start",
@@ -14,7 +13,6 @@ export function SectionHeading({
 }: {
   kicker: string;
   title: string;
-  description?: string;
   href?: string;
   linkLabel?: string;
   align?: "start" | "center";
@@ -23,19 +21,16 @@ export function SectionHeading({
   return (
     <div
       className={cn(
-        "flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4",
-        align === "center" && "items-center text-center sm:flex-col sm:items-center",
+        "flex items-end justify-between gap-3",
+        align === "center" && "flex-col items-center text-center",
         className
       )}
     >
-      <div className={cn(align === "center" && "max-w-xl")}>
+      <div className={cn("min-w-0", align === "center" && "max-w-xl")}>
         <p className="section-kicker">{kicker}</p>
         <h2 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
           {title}
         </h2>
-        {description ? (
-          <p className="mt-2 text-sm leading-7 text-muted">{description}</p>
-        ) : null}
       </div>
       {href ? (
         <Link

@@ -60,7 +60,11 @@ export default async function ProductPage({ params }: PageProps) {
 
   if (!product) notFound();
 
-  const related = await getRelatedProducts(product.id, 4);
+  const related = await getRelatedProducts(
+    product.id,
+    product.category?.id ?? null,
+    4
+  );
   const [reviews, summary] = await Promise.all([
     getApprovedReviews(product.id),
     getReviewSummary(product.id),
@@ -169,38 +173,57 @@ export default async function ProductPage({ params }: PageProps) {
             name={product.name}
           />
 
-        {/* Info */}
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {product.category ? (
-              <Badge variant="neutral">{product.category.name}</Badge>
-            ) : null}
-            {product.hasDiscount ? (
-              <Badge variant="success">خصم {product.discountPercent}%</Badge>
-            ) : null}
-            {product.freeShipping ? (
-              <Badge variant="success">شحن مجاني</Badge>
-            ) : null}
-            {product.inStock ? (
-              <Badge variant="success">متوفر</Badge>
-            ) : (
-              <Badge variant="neutral">نفدت الكمية</Badge>
-            )}
+        {/* Info — on mobile the buy box sits above the description */}
+        <div className="flex min-w-0 flex-col">
+          {/* Badges + title + price */}
+          <div className="order-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {product.category ? (
+                <Badge variant="neutral">{product.category.name}</Badge>
+              ) : null}
+              {product.hasDiscount ? (
+                <Badge variant="success">خصم {product.discountPercent}%</Badge>
+              ) : null}
+              {product.freeShipping ? (
+                <Badge variant="success">شحن مجاني</Badge>
+              ) : null}
+              {product.inStock ? (
+                <Badge variant="success">متوفر</Badge>
+              ) : (
+                <Badge variant="neutral">نفدت الكمية</Badge>
+              )}
+            </div>
+
+            <h1 className="mt-4 text-2xl font-bold leading-snug sm:text-3xl">
+              {product.name}
+            </h1>
+
+            <Price
+              price={product.price}
+              oldPrice={product.oldPrice}
+              size="lg"
+              className="mt-5"
+            />
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold leading-snug sm:text-3xl">
-            {product.name}
-          </h1>
+          {/* Colors + sizes + quantity + add to cart + wishlist */}
+          <div className="order-2 lg:order-3">
+            <AddToCartPanel product={product} />
 
-          <Price
-            price={product.price}
-            oldPrice={product.oldPrice}
-            size="lg"
-            className="mt-5"
-          />
+            <div className="mt-3">
+              <WishlistButton
+                productId={product.id}
+                slug={product.slug}
+                name={product.name}
+                image={product.imageUrl}
+                price={product.price}
+              />
+            </div>
+          </div>
 
+          {/* Description */}
           {product.description ? (
-            <div className="mt-7 border-t border-line pt-6">
+            <div className="order-3 mt-8 border-t border-line pt-6 lg:order-2 lg:mt-7">
               <h2 className="mb-3 text-sm font-bold text-ink">الوصف</h2>
               <p className="whitespace-pre-line text-sm leading-8 text-muted sm:text-base">
                 {product.description}
@@ -208,58 +231,46 @@ export default async function ProductPage({ params }: PageProps) {
             </div>
           ) : null}
 
-          {/* Colors + sizes + quantity + add to cart */}
-          <AddToCartPanel product={product} />
+          <div className="order-4">
+            {/* Attributes */}
+            {attributes.length > 0 ? (
+              <div className="mt-9 border-t border-line pt-6">
+                <h2 className="mb-4 text-sm font-bold text-ink">
+                  تفاصيل المنتج
+                </h2>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                  {attributes.map((attr) => (
+                    <div key={attr.label} className="flex gap-2 text-sm">
+                      <dt className="shrink-0 text-muted">{attr.label}:</dt>
+                      <dd className="font-medium text-ink">{attr.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ) : null}
 
-          {/* Wishlist */}
-          <div className="mt-3">
-            <WishlistButton
+            {/* Delivery note */}
+            <div
+              className={
+                product.freeShipping
+                  ? "mt-7 flex items-center gap-2.5 rounded-lg border border-brand-line bg-brand-soft/60 px-4 py-3 text-sm font-semibold text-brand-ink"
+                  : "mt-7 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted"
+              }
+            >
+              <Truck className="size-4.5 shrink-0 text-brand-ink" aria-hidden />
+              {product.freeShipping
+                ? "شحن مجاني لهذا المنتج 🎉 — شحن لكل محافظات مصر خلال 2-5 أيام عمل"
+                : "شحن لكل محافظات مصر خلال 2-5 أيام عمل — الدفع عند الاستلام"}
+            </div>
+
+            {/* Reviews — approved only; submitted ones await moderation */}
+            <ProductReviews
               productId={product.id}
-              slug={product.slug}
-              name={product.name}
-              image={product.imageUrl}
-              price={product.price}
+              productSlug={product.slug}
+              reviews={reviews}
+              summary={summary}
             />
           </div>
-
-          {/* Attributes */}
-          {attributes.length > 0 ? (
-            <div className="mt-9 border-t border-line pt-6">
-              <h2 className="mb-4 text-sm font-bold text-ink">
-                تفاصيل المنتج
-              </h2>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-                {attributes.map((attr) => (
-                  <div key={attr.label} className="flex gap-2 text-sm">
-                    <dt className="shrink-0 text-muted">{attr.label}:</dt>
-                    <dd className="font-medium text-ink">{attr.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ) : null}
-
-          {/* Delivery note */}
-          <div
-            className={
-              product.freeShipping
-                ? "mt-7 flex items-center gap-2.5 rounded-lg border border-brand-line bg-brand-soft/60 px-4 py-3 text-sm font-semibold text-brand-ink"
-                : "mt-7 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted"
-            }
-          >
-            <Truck className="size-4.5 shrink-0 text-brand-ink" aria-hidden />
-            {product.freeShipping
-              ? "شحن مجاني لهذا المنتج 🎉 — شحن لكل محافظات مصر خلال 2-5 أيام عمل"
-              : "شحن لكل محافظات مصر خلال 2-5 أيام عمل — الدفع عند الاستلام"}
-          </div>
-
-          {/* Reviews — approved only; submitted ones await moderation */}
-          <ProductReviews
-            productId={product.id}
-            productSlug={product.slug}
-            reviews={reviews}
-            summary={summary}
-          />
         </div>
       </div>
       </ProductColorProvider>

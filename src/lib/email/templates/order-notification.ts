@@ -55,7 +55,7 @@ const LINE = "#E5E7EB";
 export function renderOrderNotificationEmail(
   data: OrderNotificationData
 ): { subject: string; html: string } {
-  const subject = `طلب جديد ${escapeHtml(data.orderNumber)} — bitora`;
+  const subject = `طلب جديد ${escapeHtml(data.orderNumber)} — Bitora`;
 
   const rows = data.items
     .map(
@@ -78,7 +78,7 @@ export function renderOrderNotificationEmail(
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
 <body style="margin:0;padding:0;background-color:#FFFFFF;font-family:'Segoe UI',Tahoma,Arial,sans-serif;">
-  <div style="display:none;max-height:0;overflow:hidden;">لديك طلب جديد على متجر bitora</div>
+  <div style="display:none;max-height:0;overflow:hidden;">لديك طلب جديد على متجر Bitora</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F7F8F6;padding:32px 16px;">
     <tr>
       <td align="center">
@@ -87,7 +87,7 @@ export function renderOrderNotificationEmail(
           <!-- Header -->
           <tr>
             <td style="padding:26px 32px;background-color:${BRAND};border-bottom:3px solid ${BRAND_INK};text-align:center;">
-              <div style="font-size:24px;font-weight:800;color:${INK};">bitora</div>
+              <div style="font-size:24px;font-weight:800;color:${INK};">Bitora</div>
               <div style="margin-top:4px;font-size:11px;font-weight:700;color:#3D4708;letter-spacing:2px;">BITORA STORE</div>
               <div style="margin-top:12px;display:inline-block;background-color:${INK};color:${BRAND};font-size:12px;font-weight:800;padding:6px 16px;border-radius:999px;">طلب جديد</div>
               <div style="margin-top:10px;color:${INK};font-size:19px;font-weight:800;direction:ltr;">${escapeHtml(data.orderNumber)}</div>
@@ -187,7 +187,7 @@ export function renderOrderNotificationEmail(
           <!-- Footer -->
           <tr>
             <td style="padding:18px 32px;border-top:1px solid ${LINE};text-align:center;color:${MUTED};font-size:12px;line-height:1.8;">
-              هذه الرسالة تلقائية من متجر bitora — يتم الدفع عند الاستلام.<br />
+              هذه الرسالة تلقائية من متجر Bitora — يتم الدفع عند الاستلام.<br />
               BITORA · Online Shopping
             </td>
           </tr>

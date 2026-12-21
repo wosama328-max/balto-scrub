@@ -7,7 +7,6 @@ import type { ProductSummary } from "@/lib/db/types";
 export function ProductCollectionSection({
   kicker,
   title,
-  description,
   href = "/products",
   linkLabel = "عرض الكل",
   products,
@@ -15,27 +14,27 @@ export function ProductCollectionSection({
 }: {
   kicker: string;
   title: string;
-  description: string;
   href?: string;
   linkLabel?: string;
   products: ProductSummary[];
   emptyState?: React.ReactNode;
 }) {
   return (
-    <section className="container-page py-14 sm:py-16">
-      <SectionHeading
-        kicker={kicker}
-        title={title}
-        description={description}
-        href={href}
-        linkLabel={linkLabel}
-      />
-      <div className="mt-8">
-        {products.length > 0 ? (
-          <ProductGrid products={products} eagerCount={2} />
-        ) : (
-          (emptyState ?? null)
-        )}
+    <section>
+      <div className="container-page py-14 sm:py-16">
+        <SectionHeading
+          kicker={kicker}
+          title={title}
+          href={href}
+          linkLabel={linkLabel}
+        />
+        <div className="mt-8">
+          {products.length > 0 ? (
+            <ProductGrid products={products} eagerCount={2} />
+          ) : (
+            (emptyState ?? null)
+          )}
+        </div>
       </div>
     </section>
   );
@@ -58,7 +57,6 @@ export async function BestSellersSection() {
     <ProductCollectionSection
       kicker="الأكثر طلبًا"
       title="الأكثر مبيعًا"
-      description="منتجات عملاؤنا بيحبّوها وبيشتروها أكتر من غيرها."
       products={products}
       emptyState={<StoreSetupNotice />}
     />
@@ -72,7 +70,6 @@ export async function NewArrivalsSection() {
     <ProductCollectionSection
       kicker="لسه واصل"
       title="وصل حديثًا"
-      description="أحدث المنتجات اللي ضفناها للمتجر — كن أول من يقتنيها."
       products={products}
     />
   );

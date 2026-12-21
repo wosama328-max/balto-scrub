@@ -21,7 +21,7 @@ export function CategoriesGrid({ cards }: { cards: CategoryCard[] }) {
   if (cards.length === 0) return null;
 
   return (
-    <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <div className="mt-8 grid grid-cols-2 items-start gap-3 sm:gap-4 lg:grid-cols-4">
       {cards.map((card) => {
         const hasImage = Boolean(card.imageUrl);
         const href = card.isOffers
@@ -32,16 +32,17 @@ export function CategoriesGrid({ cards }: { cards: CategoryCard[] }) {
           <Link
             key={card.id}
             href={href}
-            className="group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl border border-line bg-surface p-4 transition-all duration-300 hover:border-brand-line hover:shadow-card-hover sm:p-5"
+            className="group relative flex flex-col justify-end overflow-hidden rounded-2xl border border-line bg-surface transition-all duration-300 hover:border-brand-line hover:shadow-card-hover"
           >
             {hasImage && card.imageUrl ? (
               <>
                 <Image
                   src={card.imageUrl}
                   alt={card.name}
-                  fill
+                  width={800}
+                  height={600}
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
-                  className="object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+                  className="block h-auto w-full object-contain transition-transform duration-500 group-hover:scale-[1.05]"
                 />
                 <span
                   aria-hidden
@@ -52,7 +53,7 @@ export function CategoriesGrid({ cards }: { cards: CategoryCard[] }) {
               <>
                 <span
                   aria-hidden
-                  className="absolute inset-0 bg-gradient-to-br from-brand-soft via-white to-surface"
+                  className="block aspect-[4/3] w-full bg-gradient-to-br from-brand-soft via-white to-surface"
                 />
                 {card.isOffers ? (
                   <BadgePercent
@@ -86,7 +87,7 @@ export function CategoriesGrid({ cards }: { cards: CategoryCard[] }) {
                 : "قريبًا"}
             </span>
 
-            <div className="relative flex items-end justify-between gap-2">
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4 sm:p-5">
               <div className="min-w-0">
                 <h3
                   className={cn(
@@ -175,15 +176,16 @@ export async function CategoriesSection({
   if (cards.length === 0) return null;
 
   return (
-    <section id="categories" className="container-page py-12 sm:py-14">
-      <SectionHeading
-        kicker="تسوق حسب النوع"
-        title="الأقسام"
-        description="اختار القسم اللي يناسبك وابدأ التسوق بسهولة."
-        href="/products"
-        linkLabel="كل المنتجات"
-      />
-      <CategoriesGrid cards={cards} />
+    <section id="categories">
+      <div className="container-page py-12 sm:py-14">
+        <SectionHeading
+          kicker="تسوق حسب النوع"
+          title="الأقسام"
+          href="/products"
+          linkLabel="كل المنتجات"
+        />
+        <CategoriesGrid cards={cards} />
+      </div>
     </section>
   );
 }

@@ -94,12 +94,12 @@ export function ProductCard({
             fill
             priority={priority}
             sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1280px) 25vw, 20vw"
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="object-contain transition-transform duration-500 group-hover:scale-[1.03]"
           />
         ) : (
           <span className="absolute inset-0 grid place-items-center bg-surface p-6">
             <Image
-              src="/bitora-logo.png"
+              src="/bitora-mark-v2.png"
               alt={product.name}
               width={96}
               height={96}

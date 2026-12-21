@@ -10,7 +10,7 @@ export default function NotFound() {
         الصفحة غير موجودة
       </h1>
       <p className="mt-3 max-w-sm text-sm leading-7 text-muted">
-        يبدو أنك وصلت إلى صفحة غير موجودة — لكن تشكيلة bitora في انتظارك.
+        يبدو أنك وصلت إلى صفحة غير موجودة — لكن تشكيلة Bitora في انتظارك.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Link

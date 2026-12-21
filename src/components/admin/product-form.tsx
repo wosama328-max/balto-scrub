@@ -833,7 +833,7 @@ export function ProductForm({
                         <img
                           src={f.url}
                           alt={f.file.name}
-                          className="size-full object-cover"
+                          className="size-full object-contain"
                         />
                         <button
                           type="button"

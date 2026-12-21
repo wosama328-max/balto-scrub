@@ -113,7 +113,7 @@ export function WishlistView() {
                   alt={product.name}
                   fill
                   sizes="(max-width: 768px) 50vw, 25vw"
-                  className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  className="object-contain transition-transform duration-500 group-hover:scale-[1.03]"
                 />
               ) : (
                 <span className="absolute inset-0 grid place-items-center text-xs text-muted">

@@ -59,7 +59,7 @@ export function AdminSidebar({ userEmail }: { userEmail: string }) {
       {/* Brand */}
       <div className="flex items-center gap-3 border-b border-line px-5 py-5">
         <Image
-          src="/bitora-logo.png"
+          src="/bitora-mark-v2.png"
           alt={SITE.name}
           width={36}
           height={36}
@@ -141,7 +141,7 @@ export function AdminSidebar({ userEmail }: { userEmail: string }) {
       <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-line bg-white px-4 lg:hidden">
         <div className="flex items-center gap-2.5">
           <Image
-            src="/bitora-logo.png"
+            src="/bitora-mark-v2.png"
             alt={SITE.name}
             width={32}
             height={32}

@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   description: SITE.description,
   applicationName: SITE.name,
   keywords: [
-    "bitora",
+    "Bitora",
     "متجر إلكتروني",
     "تسوق أونلاين",
     "منتجات مميزة",
@@ -49,13 +49,13 @@ export const metadata: Metadata = {
     siteName: SITE.name,
     title: `${SITE.name} | ${SITE.tagline}`,
     description: SITE.description,
-    images: [{ url: "/bitora-logo.png", width: 512, height: 512, alt: SITE.name }],
+    images: [{ url: "/bitora-mark-v2.png", width: 512, height: 512, alt: SITE.name }],
   },
   twitter: {
     card: "summary_large_image",
     title: `${SITE.name} | ${SITE.tagline}`,
     description: SITE.description,
-    images: ["/bitora-logo.png"],
+    images: ["/bitora-mark-v2.png"],
   },
   icons: {
     icon: "/icon.png",

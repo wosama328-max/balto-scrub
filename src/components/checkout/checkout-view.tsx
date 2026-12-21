@@ -414,11 +414,11 @@ export function CheckoutView() {
                         alt={line.name}
                         fill
                         sizes="56px"
-                        className="object-cover"
+                        className="object-contain"
                       />
                     ) : (
                       <Image
-                        src="/bitora-logo.png"
+                        src="/bitora-mark-v2.png"
                         alt={line.name}
                         width={40}
                         height={40}

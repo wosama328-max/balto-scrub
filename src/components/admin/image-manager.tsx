@@ -112,7 +112,7 @@ export function ImageManager({
                 <img
                   src={image.url}
                   alt={image.alt ?? "صورة منتج"}
-                  className="size-full object-cover"
+                  className="size-full object-contain"
                 />
 
                 {index === 0 ? (

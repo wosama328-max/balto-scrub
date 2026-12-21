@@ -25,7 +25,6 @@ export function DealsSectionView({ products }: { products: ProductSummary[] }) {
         <SectionHeading
           kicker="وفّر أكتر"
           title="عروض وخصومات"
-          description="أقوى الخصومات على منتجات مختارة تستاهل تجربتها."
           href="/products?discount=1"
           linkLabel="كل العروض"
         />
@@ -38,7 +37,7 @@ export function DealsSectionView({ products }: { products: ProductSummary[] }) {
           )}
         >
           {/* Spotlight deal — horizontal card on tablets, vertical sidebar on desktop */}
-          <article className="group relative grid h-full grid-cols-1 gap-4 overflow-hidden rounded-2xl bg-ink p-5 text-white shadow-card-hover sm:grid-cols-[minmax(0,260px)_1fr] sm:grid-rows-[auto_1fr_auto] sm:p-6 lg:flex lg:flex-col">
+          <article className="group relative grid h-full grid-cols-1 gap-4 overflow-hidden rounded-2xl bg-ink p-5 text-white shadow-card-hover sm:grid-cols-[minmax(0,260px)_1fr] sm:grid-rows-[auto_1fr_auto] sm:p-6 lg:flex lg:h-auto lg:flex-col lg:self-start">
             <div
               aria-hidden
               className="pointer-events-none absolute -top-24 -end-24 size-64 rounded-full bg-brand/25 blur-3xl"
@@ -61,20 +60,21 @@ export function DealsSectionView({ products }: { products: ProductSummary[] }) {
             <Link
               href={spotlightHref}
               aria-label={spotlight.name}
-              className="relative block min-h-56 overflow-hidden rounded-xl bg-white sm:col-start-1 sm:row-span-3 sm:row-start-1 sm:min-h-64 lg:row-span-1 lg:min-h-56 lg:flex-1"
+              className="relative block overflow-hidden rounded-xl bg-white sm:col-start-1 sm:row-span-3 sm:row-start-1"
             >
               {spotlight.imageUrl ? (
                 <Image
                   src={spotlight.imageUrl}
                   alt={spotlight.name}
-                  fill
+                  width={1200}
+                  height={1200}
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 260px, 380px"
-                  className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                  className="block h-auto w-full object-contain transition-transform duration-500 group-hover:scale-[1.04]"
                 />
               ) : (
-                <span className="absolute inset-0 grid place-items-center">
+                <span className="grid aspect-square place-items-center">
                   <Image
-                    src="/bitora-logo.png"
+                    src="/bitora-mark-v2.png"
                     alt={spotlight.name}
                     width={110}
                     height={110}

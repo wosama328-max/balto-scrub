@@ -62,7 +62,7 @@ export default async function AdminProductsPage() {
         <EmptyState
           icon={Package}
           title="لا توجد منتجات بعد"
-          description="أضف أول منتج إلى متجر bitora وابدأ البيع."
+          description="أضف أول منتج إلى متجر Bitora وابدأ البيع."
           action={
             <Link
               href="/admin/products/new"
@@ -116,7 +116,7 @@ export default async function AdminProductsPage() {
                               />
                             ) : (
                               <Image
-                                src="/bitora-logo.png"
+                                src="/bitora-mark-v2.png"
                                 alt={product.name}
                                 width={32}
                                 height={32}
@@ -246,7 +246,7 @@ export default async function AdminProductsPage() {
                       />
                     ) : (
                       <Image
-                        src="/bitora-logo.png"
+                        src="/bitora-mark-v2.png"
                         alt={product.name}
                         width={44}
                         height={44}

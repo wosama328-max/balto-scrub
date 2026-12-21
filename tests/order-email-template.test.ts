@@ -21,9 +21,9 @@ const BASE_DATA = {
 describe("renderOrderNotificationEmail", () => {
   it("includes the order number, customer and contact info", () => {
     const { subject, html } = renderOrderNotificationEmail(BASE_DATA);
-    expect(subject).toContain("bitora");
+    expect(subject).toContain("Bitora");
     expect(subject).toContain("BS-100042");
-    expect(html).toContain("bitora");
+    expect(html).toContain("Bitora");
     expect(html).toContain("BS-100042");
     expect(html).toContain("محمد أحمد");
     expect(html).toContain("01012345678");

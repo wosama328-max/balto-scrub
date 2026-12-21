@@ -33,7 +33,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionId, string> = {
   best_sellers: "الأكثر مبيعًا",
   category_showcase: "تسوق حسب القسم",
   new_arrivals: "وصل حديثًا",
-  why_us: "لماذا bitora",
+  why_us: "لماذا Bitora",
   faq: "الأسئلة الشائعة",
   cta: "دعوة للتسوق (CTA)",
 };

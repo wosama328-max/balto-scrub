@@ -34,7 +34,6 @@ export function CategoryShowcaseTabs({
         <SectionHeading
           kicker="استكشف الأقسام"
           title="تسوق حسب القسم"
-          description="اختار القسم وشوف أحدث المنتجات فيه على طول."
           href="/products"
           linkLabel="كل المنتجات"
         />

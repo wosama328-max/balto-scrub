@@ -24,7 +24,7 @@ export default async function AdminLoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <Image
-            src="/bitora-logo.png"
+            src="/bitora-mark-v2.png"
             alt={`شعار ${SITE.name}`}
             width={64}
             height={64}

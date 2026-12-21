@@ -14,7 +14,7 @@ export function MaintenanceView({ settings }: { settings: StoreSettings }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-4 py-16 text-center">
       <Image
-        src="/bitora-logo.png"
+        src="/bitora-mark-v2.png"
         alt={`شعار ${SITE.name}`}
         width={96}
         height={96}

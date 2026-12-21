@@ -21,7 +21,7 @@ export function Footer({ settings }: { settings: StoreSettings }) {
         <div className="space-y-4">
           <div className="flex items-center gap-2.5">
             <Image
-              src="/bitora-logo.png"
+              src="/bitora-mark-v2.png"
               alt={`شعار ${SITE.name}`}
               width={52}
               height={52}

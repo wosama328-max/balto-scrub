@@ -288,7 +288,7 @@ export function SafkaProductBrowser({
                           <img
                             src={item.image}
                             alt={item.name}
-                            className="size-full object-cover"
+                            className="size-full object-contain"
                             loading="lazy"
                           />
                         ) : (

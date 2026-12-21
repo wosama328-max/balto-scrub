@@ -31,7 +31,7 @@ export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
       dir="ltr"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative overflow-hidden rounded-2xl border border-line bg-ink"
+      className="relative overflow-hidden rounded-2xl border border-line bg-white"
     >
       <div
         className="flex transition-transform duration-700 ease-out"
@@ -46,11 +46,11 @@ export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
               <Link
                 href={slide.link}
                 className="absolute inset-0 block"
-                aria-label={`بانر bitora ${i + 1}`}
+                aria-label={`بانر Bitora ${i + 1}`}
               >
                 <Image
                   src={slide.image}
-                  alt={`بانر bitora ${i + 1}`}
+                  alt={`بانر Bitora ${i + 1}`}
                   fill
                   priority={i === 0}
                   sizes="(max-width: 1280px) 100vw, 1216px"
@@ -60,7 +60,7 @@ export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
             ) : (
               <Image
                 src={slide.image}
-                alt={`بانر bitora ${i + 1}`}
+                alt={`بانر Bitora ${i + 1}`}
                 fill
                 priority={i === 0}
                 sizes="(max-width: 1280px) 100vw, 1216px"

@@ -115,7 +115,7 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                       />
                     ) : (
                       <Image
-                        src="/bitora-logo.png"
+                        src="/bitora-mark-v2.png"
                         alt={item.product_name}
                         width={48}
                         height={48}

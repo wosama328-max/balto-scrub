@@ -12,12 +12,14 @@ function HeadingSkeleton() {
 
 export function CategoriesSectionSkeleton() {
   return (
-    <section className="container-page py-12 sm:py-14" aria-hidden>
-      <HeadingSkeleton />
-      <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="aspect-[4/3] w-full rounded-2xl" />
-        ))}
+    <section aria-hidden>
+      <div className="container-page py-12 sm:py-14">
+        <HeadingSkeleton />
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="aspect-[4/3] w-full rounded-2xl" />
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -42,10 +44,12 @@ export function DealsSectionSkeleton() {
 
 export function ProductCollectionSkeleton({ count = 10 }: { count?: number }) {
   return (
-    <section className="container-page py-14 sm:py-16" aria-hidden>
-      <HeadingSkeleton />
-      <div className="mt-8">
-        <ProductGridSkeleton count={count} />
+    <section aria-hidden>
+      <div className="container-page py-14 sm:py-16">
+        <HeadingSkeleton />
+        <div className="mt-8">
+          <ProductGridSkeleton count={count} />
+        </div>
       </div>
     </section>
   );

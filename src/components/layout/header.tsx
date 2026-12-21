@@ -89,7 +89,7 @@ export function Header() {
           aria-label={`${SITE.name} — الرئيسية`}
         >
           <Image
-            src="/bitora-logo.png"
+            src="/bitora-mark-v2.png"
             alt={`شعار ${SITE.name}`}
             width={44}
             height={44}
@@ -211,7 +211,7 @@ export function Header() {
             <div className="mb-3 flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <Image
-                  src="/bitora-logo.png"
+                  src="/bitora-mark-v2.png"
                   alt={SITE.name}
                   width={40}
                   height={40}

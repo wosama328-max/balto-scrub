@@ -231,9 +231,16 @@ export async function getActiveProducts(
 ): Promise<ProductSummary[]> {
   const supabase = await createSupabaseServerClient();
 
+  // Filtering on an embedded relation only filters parent rows when it is an
+  // inner join (`!inner`); without it PostgREST keeps every product and just
+  // nulls out the non-matching embed.
+  const select = filters.categorySlug
+    ? PRODUCT_SELECT.replace("categories(", "categories!inner(")
+    : PRODUCT_SELECT;
+
   let query = supabase
     .from("products")
-    .select(PRODUCT_SELECT)
+    .select(select)
     .eq("is_active", true);
 
   if (filters.categorySlug) {
@@ -338,19 +345,55 @@ export const getProductBySlug = cache(
   }
 );
 
+/**
+ * "قد يعجبك أيضًا" — products from the same category come first, then the
+ * latest products fill any remaining slots, so the list is always relevant
+ * to what the visitor is viewing instead of a random slice.
+ */
 export const getRelatedProducts = cache(
-  async (excludeId: string, limit = 4): Promise<ProductSummary[]> => {
+  async (
+    excludeId: string,
+    categoryId: string | null,
+    limit = 4
+  ): Promise<ProductSummary[]> => {
     const supabase = await createSupabaseServerClient();
+
+    const sameCategory: ProductSummary[] = [];
+    if (categoryId) {
+      const { data, error } = await supabase
+        .from("products")
+        .select(PRODUCT_SELECT)
+        .eq("is_active", true)
+        .eq("category_id", categoryId)
+        .neq("id", excludeId)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      if (error) throw new Error(`Failed to load products: ${error.message}`);
+      sameCategory.push(
+        ...(data ?? []).map((raw) => mapProduct(toRawProduct(raw)))
+      );
+    }
+
+    if (sameCategory.length >= limit) return sameCategory.slice(0, limit);
+
+    // Category has fewer items than needed — fill the rest with the latest.
+    const taken = new Set([excludeId, ...sameCategory.map((p) => p.id)]);
     const { data, error } = await supabase
       .from("products")
       .select(PRODUCT_SELECT)
       .eq("is_active", true)
-      .neq("id", excludeId)
       .order("created_at", { ascending: false })
-      .limit(limit);
+      .limit(limit + taken.size);
 
     if (error) throw new Error(`Failed to load products: ${error.message}`);
-    return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+    const filler = (data ?? [])
+      .map((raw) => mapProduct(toRawProduct(raw)))
+      .filter((product) => !taken.has(product.id))
+      .slice(0, limit - sameCategory.length);
+
+    return [...sameCategory, ...filler];
   }
 );
 

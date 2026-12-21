@@ -41,7 +41,7 @@ export async function sendOrderNotificationEmail(
     const { subject, html } = renderOrderNotificationEmail(data);
     const from =
       process.env.RESEND_FROM_EMAIL?.trim() ||
-      "bitora <onboarding@resend.dev>";
+      "Bitora <onboarding@resend.dev>";
 
     const { error } = await resend.emails.send({
       from,

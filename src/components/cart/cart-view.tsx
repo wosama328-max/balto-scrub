@@ -110,7 +110,7 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
         <EmptyState
           icon={ShoppingBag}
           title="سلتك فارغة"
-          description="لم تضف أي منتجات بعد — اكتشف تشكيلة bitora واختر ما يناسبك."
+          description="لم تضف أي منتجات بعد — اكتشف تشكيلة Bitora واختر ما يناسبك."
           action={
             <Link
               href="/products"
@@ -152,11 +152,11 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
                     alt={item.name}
                     fill
                     sizes="96px"
-                    className="object-cover"
+                    className="object-contain"
                   />
                 ) : (
                   <Image
-                    src="/bitora-logo.png"
+                    src="/bitora-mark-v2.png"
                     alt={item.name}
                     width={48}
                     height={48}

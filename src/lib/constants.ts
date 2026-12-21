@@ -1,11 +1,11 @@
 import type { OrderStatus } from "@/lib/db/types";
 
 export const SITE = {
-  name: "bitora",
+  name: "Bitora",
   nameLatin: "BITORA",
   tagline: "متجرك الأول للمنتجات المميزة أونلاين",
   description:
-    "bitora — متجر إلكتروني يجمع لك منتجات مختارة بعناية من الإلكترونيات والمنزل والموضة والجمال وأكثر، بأسعار مناسبة ودفع عند الاستلام وشحن لكل محافظات مصر.",
+    "Bitora — متجر إلكتروني يجمع لك منتجات مختارة بعناية من الإلكترونيات والمنزل والموضة والجمال وأكثر، بأسعار مناسبة ودفع عند الاستلام وشحن لكل محافظات مصر.",
   contactEmail: "info@bitora.com",
 } as const;
 
