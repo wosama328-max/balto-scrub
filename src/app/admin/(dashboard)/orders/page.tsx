@@ -2,6 +2,10 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, ReceiptText } from "lucide-react";
 import { getOrders } from "@/lib/db/orders";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
+import {
+  OrderSafkaRegistrationBadge,
+  isOrderRegisteredOnSafka,
+} from "@/components/orders/order-safka-registration-badge";
 import { OrdersFilters } from "@/components/admin/orders-filters";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDateTime, formatPrice, formatNumber } from "@/lib/format";
@@ -78,6 +82,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
                   <th className="table-th">الهاتف</th>
                   <th className="table-th">الإجمالي</th>
                   <th className="table-th">الحالة</th>
+                  <th className="table-th">صفقة</th>
                   <th className="table-th">التاريخ</th>
                   <th className="table-th text-center">إجراءات</th>
                 </tr>
@@ -97,6 +102,23 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
                     </td>
                     <td className="table-td">
                       <OrderStatusBadge status={order.status} />
+                    </td>
+                    <td className="table-td">
+                      {isOrderRegisteredOnSafka(order) ? (
+                        <div className="flex flex-col items-start gap-1">
+                          <OrderSafkaRegistrationBadge order={order} />
+                          {order.safka_serial_number ? (
+                            <span
+                              className="font-mono text-[11px] text-muted"
+                              dir="ltr"
+                            >
+                              {order.safka_serial_number}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
                     </td>
                     <td className="table-td text-muted">
                       {formatDateTime(order.created_at)}
@@ -141,6 +163,9 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
                     </p>
                     <div className="mt-1.5">
                       <OrderStatusBadge status={order.status} />
+                    </div>
+                    <div className="mt-1.5">
+                      <OrderSafkaRegistrationBadge order={order} />
                     </div>
                   </div>
                 </Link>
