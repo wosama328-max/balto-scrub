@@ -31,52 +31,34 @@ describe("calcProfit", () => {
 });
 
 describe("calcOrderProfit", () => {
-  it("treats paid shipping as pass-through", () => {
+  it("calculates product revenue minus supplier cost", () => {
     expect(
       calcOrderProfit({
         subtotal: 500,
         discount: 0,
         itemsCost: 300,
-        shippingFee: 50,
-        shippingCost: 50,
       })
     ).toBe(200);
   });
 
-  it("never adds collected shipping to profit when shipping cost is unknown", () => {
+  it("never adds collected shipping to profit", () => {
     expect(
       calcOrderProfit({
         subtotal: 399,
         discount: 0,
         itemsCost: 265,
-        shippingFee: 85,
-        shippingCost: 0,
       })
     ).toBe(134);
   });
 
-  it("deducts a shipping shortfall when the courier costs more than collected", () => {
-    expect(
-      calcOrderProfit({
-        subtotal: 399,
-        discount: 0,
-        itemsCost: 265,
-        shippingFee: 85,
-        shippingCost: 100,
-      })
-    ).toBe(119);
-  });
-
-  it("deducts the shipping cost when shipping is free", () => {
+  it("never deducts free-shipping cost from profit", () => {
     expect(
       calcOrderProfit({
         subtotal: 500,
         discount: 0,
         itemsCost: 300,
-        shippingFee: 0,
-        shippingCost: 50,
       })
-    ).toBe(150);
+    ).toBe(200);
   });
 
   it("subtracts order coupons and supports a loss", () => {
@@ -84,9 +66,7 @@ describe("calcOrderProfit", () => {
       calcOrderProfit({
         subtotal: 500,
         discount: 100,
-        itemsCost: 400,
-        shippingFee: 0,
-        shippingCost: 50,
+        itemsCost: 450,
       })
     ).toBe(-50);
   });
@@ -97,9 +77,7 @@ describe("calcOrderProfit", () => {
         subtotal: 199.99,
         discount: 0,
         itemsCost: 120.55,
-        shippingFee: 0,
-        shippingCost: 0.5,
       })
-    ).toBe(78.94);
+    ).toBe(79.44);
   });
 });

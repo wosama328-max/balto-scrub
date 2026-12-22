@@ -64,14 +64,11 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
     (sum, item) => sum + (item.cost_price ?? 0) * item.quantity,
     0
   );
-  // Shipping collected from the customer is a pass-through, never profit;
-  // only a shipping shortfall (e.g. free shipping) reduces profit.
+  // Shipping (collected or free) is excluded from profit accounting.
   const orderProfit = calcOrderProfit({
     subtotal: order.subtotal,
     discount: order.discount,
     itemsCost,
-    shippingFee: order.shipping_fee,
-    shippingCost: order.shipping_cost,
   });
 
   return (
@@ -277,9 +274,11 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
               </div>
               {order.shipping_cost > 0 ? (
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted">تكلفة الشحن الفعلية</span>
+                  <span className="text-muted">
+                    تكلفة الشحن الفعلية (خارج حساب الربح)
+                  </span>
                   <span className="font-semibold tabular-nums text-muted">
-                    −{formatPrice(order.shipping_cost)}
+                    {formatPrice(order.shipping_cost)}
                   </span>
                 </div>
               ) : null}

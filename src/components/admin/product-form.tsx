@@ -1278,7 +1278,7 @@ export function ProductForm({
                 checked={freeShipping}
                 onChange={setFreeShipping}
                 label="شحن مجاني لهذا المنتج"
-                description="لو كل منتجات الطلب عليها شحن مجاني، الشحن يبقى مجاني للطلب كله — وتكلفة الشحن تُخصم من صافي الربح"
+                description="لو كل منتجات الطلب عليها شحن مجاني، الشحن يبقى مجاني للطلب كله"
               />
             </div>
           </section>

@@ -25,26 +25,17 @@ export type OrderProfitInput = {
   discount: number;
   /** Supplier cost for all order items. */
   itemsCost: number;
-  /** Shipping collected from the customer (0 when free). */
-  shippingFee: number;
-  /** Actual courier cost (also set when shipping was waived). */
-  shippingCost: number;
 };
 
 /**
- * Net order profit. Shipping collected from the customer is a pass-through
- * and never adds profit; only a shipping shortfall (courier cost above what
- * the customer paid, e.g. free shipping) reduces profit.
+ * Net order profit: product revenue (after coupons) minus supplier cost.
+ * Shipping is handled outside profit accounting — collected shipping is
+ * never profit, and free shipping is not deducted from profit either.
  */
 export function calcOrderProfit(input: OrderProfitInput): number {
   const safe = (value: number) => (Number.isFinite(value) ? value : 0);
   const productRevenue = Math.max(safe(input.subtotal) - safe(input.discount), 0);
-  const shippingLoss = Math.max(
-    safe(input.shippingCost) - safe(input.shippingFee),
-    0
-  );
   return (
-    Math.round((productRevenue - shippingLoss - safe(input.itemsCost)) * 100) /
-    100
+    Math.round((productRevenue - safe(input.itemsCost)) * 100) / 100
   );
 }
