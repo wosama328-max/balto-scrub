@@ -32,19 +32,19 @@ export type OrderProfitInput = {
 };
 
 /**
- * Net order profit. Paid shipping is a pass-through (fee - cost = 0),
- * while waived shipping is a real loss that reduces profit.
+ * Net order profit. Shipping collected from the customer is a pass-through
+ * and never adds profit; only a shipping shortfall (courier cost above what
+ * the customer paid, e.g. free shipping) reduces profit.
  */
 export function calcOrderProfit(input: OrderProfitInput): number {
   const safe = (value: number) => (Number.isFinite(value) ? value : 0);
   const productRevenue = Math.max(safe(input.subtotal) - safe(input.discount), 0);
+  const shippingLoss = Math.max(
+    safe(input.shippingCost) - safe(input.shippingFee),
+    0
+  );
   return (
-    Math.round(
-      (productRevenue +
-        safe(input.shippingFee) -
-        safe(input.shippingCost) -
-        safe(input.itemsCost)) *
-        100
-    ) / 100
+    Math.round((productRevenue - shippingLoss - safe(input.itemsCost)) * 100) /
+    100
   );
 }

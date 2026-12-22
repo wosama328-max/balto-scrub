@@ -64,8 +64,8 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
     (sum, item) => sum + (item.cost_price ?? 0) * item.quantity,
     0
   );
-  // Paid shipping is pass-through (fee - cost = 0); waived shipping is a
-  // real loss that must reduce profit.
+  // Shipping collected from the customer is a pass-through, never profit;
+  // only a shipping shortfall (e.g. free shipping) reduces profit.
   const orderProfit = calcOrderProfit({
     subtotal: order.subtotal,
     discount: order.discount,
@@ -291,7 +291,7 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted">
-                  صافي ربح الطلب (بعد الشحن)
+                  صافي ربح الطلب (بدون الشحن)
                 </span>
                 <span
                   className={

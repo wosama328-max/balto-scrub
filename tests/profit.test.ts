@@ -43,6 +43,30 @@ describe("calcOrderProfit", () => {
     ).toBe(200);
   });
 
+  it("never adds collected shipping to profit when shipping cost is unknown", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 399,
+        discount: 0,
+        itemsCost: 265,
+        shippingFee: 85,
+        shippingCost: 0,
+      })
+    ).toBe(134);
+  });
+
+  it("deducts a shipping shortfall when the courier costs more than collected", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 399,
+        discount: 0,
+        itemsCost: 265,
+        shippingFee: 85,
+        shippingCost: 100,
+      })
+    ).toBe(119);
+  });
+
   it("deducts the shipping cost when shipping is free", () => {
     expect(
       calcOrderProfit({
