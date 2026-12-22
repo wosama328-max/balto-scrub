@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ClipboardList, Package, PhoneCall } from "lucide-react";
 import { ErrorState } from "@/components/ui/error-state";
+import { GoogleAdsPurchaseTracker } from "@/components/analytics/google-ads-purchase";
 import { formatPrice } from "@/lib/format";
 import { ORDER_NUMBER_PATTERN } from "@/lib/constants";
 
@@ -47,6 +48,12 @@ export default async function OrderSuccessPage({ searchParams }: PageProps) {
 
   return (
     <div className="container-page flex justify-center py-14 sm:py-20">
+      {totalNumber !== null ? (
+        <GoogleAdsPurchaseTracker
+          transactionId={orderNumber}
+          value={totalNumber}
+        />
+      ) : null}
       <div className="w-full max-w-lg text-center">
         <div className="mx-auto grid size-20 place-items-center rounded-full border border-brand-line bg-brand-soft">
           <CheckCircle2 className="size-10 text-brand-ink" aria-hidden />

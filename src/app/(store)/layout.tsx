@@ -61,9 +61,11 @@ export default async function StoreLayout({
             settings.metaPixelId ?? process.env.NEXT_PUBLIC_META_PIXEL_ID
           )}
         />
-        {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ? (
+        {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ||
+        process.env.NEXT_PUBLIC_GOOGLE_ADS_ID ? (
           <GoogleAnalytics
             measurementId={process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID}
+            adsId={process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}
           />
         ) : null}
         <AnalyticsTracker />
