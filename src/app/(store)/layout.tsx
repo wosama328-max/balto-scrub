@@ -7,12 +7,16 @@ import { MaintenanceView } from "@/components/layout/maintenance-view";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
 import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
 import { GoogleAnalytics } from "@/components/analytics/google-analytics";
+import { GoogleTagManager } from "@/components/analytics/google-tag-manager";
 import { MetaPixel } from "@/components/analytics/meta-pixel";
 import { getStoreSettings } from "@/lib/db/settings";
 import { normalizeMetaPixelId } from "@/lib/meta/events";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+// Public GTM container ID for Bitora; override with NEXT_PUBLIC_GTM_ID.
+const DEFAULT_GTM_ID = "GTM-PS6DKF2G";
 
 // While the store is closed for maintenance, keep the closed store
 // out of search results.
@@ -55,6 +59,9 @@ export default async function StoreLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <GoogleTagManager
+        gtmId={process.env.NEXT_PUBLIC_GTM_ID?.trim() || DEFAULT_GTM_ID}
+      />
       <Suspense fallback={null}>
         <MetaPixel
           pixelId={normalizeMetaPixelId(
