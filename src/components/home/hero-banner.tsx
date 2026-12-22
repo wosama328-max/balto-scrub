@@ -52,7 +52,7 @@ export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
                   src={slide.image}
                   alt={`بانر Bitora ${i + 1}`}
                   fill
-                  priority={i === 0}
+                  preload={i === 0}
                   sizes="(max-width: 1280px) 100vw, 1216px"
                   className="object-cover"
                 />
@@ -62,7 +62,7 @@ export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
                 src={slide.image}
                 alt={`بانر Bitora ${i + 1}`}
                 fill
-                priority={i === 0}
+                preload={i === 0}
                 sizes="(max-width: 1280px) 100vw, 1216px"
                 className="object-cover"
               />

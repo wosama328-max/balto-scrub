@@ -74,7 +74,7 @@ function FreeShippingBar({
 }
 
 export function CartView({ shipping }: { shipping: ShippingConfig }) {
-  const { items, count, subtotal } = useCart();
+  const { items, count, subtotal, pricing } = useCart();
   const { toast } = useToast();
 
   const allFreeShipping =
@@ -136,7 +136,13 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px] lg:gap-8">
         {/* Items */}
         <ul className="card-surface divide-y divide-line/70">
-          {items.map((item) => (
+          {items.map((item, index) => {
+            const priced = pricing.lines[index] ?? {
+              lineSubtotal: item.price * item.quantity,
+              regularSubtotal: item.price * item.quantity,
+              discount: 0,
+            };
+            return (
             <li
               key={`${item.productId}-${item.size}-${item.color ?? ""}`}
               className="flex gap-4 p-4 sm:p-5"
@@ -216,7 +222,7 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
                         eventType: "remove_from_cart",
                         productId: item.productId,
                         productSlug: item.slug,
-                        value: item.price * item.quantity,
+                        value: priced.lineSubtotal,
                         metadata: {
                           productName: item.name,
                           slug: item.slug,
@@ -253,13 +259,28 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
                     }
                     ariaLabel={`كمية ${item.name} مقاس ${item.size}`}
                   />
-                  <p className="text-base font-bold text-brand-ink">
-                    {formatPrice(item.price * item.quantity)}
-                  </p>
+                  <div className="text-end">
+                    <div className="flex items-center justify-end gap-2">
+                      {priced.discount > 0 ? (
+                        <s className="text-xs text-muted">
+                          {formatPrice(priced.regularSubtotal)}
+                        </s>
+                      ) : null}
+                      <p className="text-base font-bold text-brand-ink">
+                        {formatPrice(priced.lineSubtotal)}
+                      </p>
+                    </div>
+                    {priced.discount > 0 ? (
+                      <p className="mt-0.5 text-[11px] font-semibold text-brand-ink">
+                        وفر {formatPrice(priced.discount)}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
 
         {/* Summary */}
@@ -287,6 +308,22 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
               <dt className="text-muted">عدد القطع</dt>
               <dd className="font-semibold">{formatNumber(count)}</dd>
             </div>
+            {pricing.discount > 0 ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted">المجموع قبل العروض</dt>
+                  <dd className="font-semibold">
+                    {formatPrice(pricing.regularSubtotal)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-brand-ink">توفير العروض</dt>
+                  <dd className="font-semibold text-brand-ink">
+                    −{formatPrice(pricing.discount)}
+                  </dd>
+                </div>
+              </>
+            ) : null}
             <div className="flex items-center justify-between">
               <dt className="text-muted">المجموع الفرعي</dt>
               <dd className="font-semibold">{formatPrice(subtotal)}</dd>
@@ -300,10 +337,10 @@ export function CartView({ shipping }: { shipping: ShippingConfig }) {
                     : "text-xs text-muted"
                 }
               >
-                {shippingFee === 0
-                  ? "مجاني 🎉"
-                  : perGovernorate
-                    ? "يُحسب حسب المحافظة"
+                {perGovernorate
+                  ? "يُحسب حسب المحافظة"
+                  : shippingFee === 0
+                    ? "مجاني 🎉"
                     : formatPrice(shippingFee)}
               </dd>
             </div>

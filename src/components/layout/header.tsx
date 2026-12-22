@@ -94,7 +94,7 @@ export function Header() {
             width={44}
             height={44}
             className="size-10 rounded-lg object-contain"
-            priority
+            loading="eager"
           />
           <span className="ms-2 text-xl font-extrabold tracking-tight text-ink">
             {SITE.name}

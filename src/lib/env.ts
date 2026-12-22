@@ -18,8 +18,24 @@ export function getSupabasePublicConfig() {
 }
 
 export function getSiteUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
-    "http://localhost:3000"
-  );
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configured) {
+    // Accept both "example.com" and "https://example.com" so a freshly
+    // added domain never produces relative/invalid canonical URLs.
+    const withProtocol = /^https?:\/\//i.test(configured)
+      ? configured
+      : `https://${configured}`;
+    return withProtocol.replace(/\/+$/, "");
+  }
+
+  // Vercel exposes the production domain even when NEXT_PUBLIC_SITE_URL
+  // was not set yet (preview/production deployments).
+  const vercelHost =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    process.env.VERCEL_URL?.trim();
+  if (vercelHost) {
+    return `https://${vercelHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
+  }
+
+  return "http://localhost:3000";
 }

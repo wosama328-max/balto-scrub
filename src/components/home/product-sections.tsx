@@ -30,7 +30,7 @@ export function ProductCollectionSection({
         />
         <div className="mt-8">
           {products.length > 0 ? (
-            <ProductGrid products={products} eagerCount={2} />
+            <ProductGrid products={products} />
           ) : (
             (emptyState ?? null)
           )}

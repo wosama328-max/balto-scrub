@@ -6,6 +6,7 @@ import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { MaintenanceView } from "@/components/layout/maintenance-view";
 import { MaintenanceBanner } from "@/components/layout/maintenance-banner";
 import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
+import { GoogleAnalytics } from "@/components/analytics/google-analytics";
 import { MetaPixel } from "@/components/analytics/meta-pixel";
 import { getStoreSettings } from "@/lib/db/settings";
 import { normalizeMetaPixelId } from "@/lib/meta/events";
@@ -60,6 +61,11 @@ export default async function StoreLayout({
             settings.metaPixelId ?? process.env.NEXT_PUBLIC_META_PIXEL_ID
           )}
         />
+        {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ? (
+          <GoogleAnalytics
+            measurementId={process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID}
+          />
+        ) : null}
         <AnalyticsTracker />
       </Suspense>
       {settings.announcement ? (

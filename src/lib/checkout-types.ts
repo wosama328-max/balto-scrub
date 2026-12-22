@@ -1,5 +1,6 @@
 import type { ShippingMode } from "@/lib/shipping";
 import type { BannerSlide } from "@/lib/settings-shared";
+import type { QuantityTier } from "@/lib/offers";
 
 export type QuoteUnavailableReason =
   | "PRODUCT_NOT_FOUND"
@@ -23,6 +24,14 @@ export type QuoteLine = {
   available: boolean;
   reason?: QuoteUnavailableReason;
   lineSubtotal: number | null;
+  /** Price before offer discounts (unitPrice × quantity). */
+  regularSubtotal?: number | null;
+  /** regularSubtotal − lineSubtotal. */
+  discount?: number;
+  /** Offer info echoed back so the local cart display stays in sync. */
+  quantityTiers?: QuantityTier[];
+  bundleProductId?: string | null;
+  bundlePrice?: number | null;
   /** true when the product is marked as free shipping by the admin. */
   freeShipping: boolean;
 };
@@ -56,7 +65,13 @@ export type CouponValidationResult =
 
 export type CreateOrderResult =
   | { ok: true; orderNumber: string; total: number; metaEventId: string }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+  | {
+      ok: false;
+      error: string;
+      fieldErrors?: Record<string, string>;
+      /** Server error code (e.g. OUT_OF_STOCK, COUPON_INVALID) for UI recovery. */
+      errorCode?: string;
+    };
 
 export type AdminLoginState = { error?: string };
 

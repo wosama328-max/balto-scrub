@@ -2,6 +2,11 @@ import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabasePublicConfig } from "@/lib/env";
 import { STORAGE_BUCKET } from "@/lib/constants";
+import { normalizeQuantityTiers } from "@/lib/offers";
+import {
+  sanitizeProductSearch,
+  type ProductFilters,
+} from "@/lib/product-filters";
 import type {
   ProductColorInfo,
   ProductColorRow,
@@ -66,8 +71,10 @@ export function getProductImageUrl(
 
 /* ---------------- raw shapes ---------------- */
 
-const PRODUCT_SELECT =
-  "id, name, slug, description, price, old_price, is_active, featured, free_shipping, created_at, updated_at, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, color, sort_order, created_at), product_videos(id, product_id, storage_path, title, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+const SUMMARY_PRODUCT_SELECT =
+  "id, name, slug, created_at, price, old_price, is_active, featured, free_shipping, quantity_tiers, bundle_product_id, bundle_price, material, gender, fit, usage_note, categories(id, name, slug, description, sort_order, is_active, created_at), product_images(id, product_id, storage_path, alt, color, sort_order, created_at), product_sizes(id, product_id, size, stock), product_colors(id, product_id, name, hex)";
+
+const PRODUCT_SELECT = `${SUMMARY_PRODUCT_SELECT}, description, updated_at, product_videos(id, product_id, storage_path, title, sort_order, created_at)`;
 
 /**
  * Admin-only select: joins the sourcing table (platform + real cost).
@@ -169,20 +176,37 @@ function mapCategory(
   };
 }
 
-export function mapProduct(raw: RawProduct): ProductDetails {
+export function mapProductSummary(raw: RawProduct): ProductSummary {
   const images = mapImages(raw.product_images);
-  const videos = mapVideos(raw.product_videos);
   const sizes = mapSizes(raw.product_sizes);
   const colors = mapColors(raw.product_colors);
   const price = toNumber(raw.price);
-  const oldPrice = raw.old_price === null ? null : toNumber(raw.old_price);
+  const oldPrice =
+    raw.old_price === null || raw.old_price === undefined
+      ? null
+      : toNumber(raw.old_price);
   const hasDiscount = oldPrice !== null && oldPrice > price;
   const totalStock = sizes.reduce((sum, s) => sum + s.stock, 0);
+  const quantityTiers = normalizeQuantityTiers(raw.quantity_tiers);
+  const bundleProductId =
+    typeof raw.bundle_product_id === "string" &&
+    raw.bundle_product_id.trim().length > 0
+      ? raw.bundle_product_id.trim()
+      : null;
+  const bundlePriceValue =
+    raw.bundle_price === null || raw.bundle_price === undefined
+      ? null
+      : toNumber(raw.bundle_price);
+  const bundlePrice =
+    bundlePriceValue !== null && bundlePriceValue > 0
+      ? Math.round(bundlePriceValue * 100) / 100
+      : null;
 
   return {
     id: raw.id,
     name: raw.name,
     slug: raw.slug,
+    createdAt: raw.created_at,
     price,
     oldPrice,
     hasDiscount,
@@ -202,28 +226,30 @@ export function mapProduct(raw: RawProduct): ProductDetails {
     isActive: raw.is_active,
     featured: raw.featured,
     freeShipping: Boolean(raw.free_shipping),
+    quantityTiers,
+    bundleProductId,
+    bundlePrice,
     sourcing: mapSourcing(raw.product_sourcing),
+  };
+}
+
+export function mapProduct(raw: RawProduct): ProductDetails {
+  const summary = mapProductSummary(raw);
+  const images = mapImages(raw.product_images);
+  const videos = mapVideos(raw.product_videos);
+
+  return {
+    ...summary,
     description: raw.description,
     images,
     videos,
-    createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
 }
 
 /* ---------------- queries (public store) ---------------- */
 
-export type ProductFilters = {
-  categorySlug?: string | null;
-  discountOnly?: boolean;
-  /** Free-text search over product names. */
-  q?: string | null;
-};
-
-/** Strips characters that would break a PostgREST `ilike` filter. */
-function sanitizeSearch(q: string): string {
-  return q.replace(/[,()%\\]/g, "").trim();
-}
+export type { ProductFilters };
 
 /** Active products, newest first. Optional category / offers filters. */
 export async function getActiveProducts(
@@ -235,8 +261,8 @@ export async function getActiveProducts(
   // inner join (`!inner`); without it PostgREST keeps every product and just
   // nulls out the non-matching embed.
   const select = filters.categorySlug
-    ? PRODUCT_SELECT.replace("categories(", "categories!inner(")
-    : PRODUCT_SELECT;
+    ? SUMMARY_PRODUCT_SELECT.replace("categories(", "categories!inner(")
+    : SUMMARY_PRODUCT_SELECT;
 
   let query = supabase
     .from("products")
@@ -249,7 +275,7 @@ export async function getActiveProducts(
   if (filters.discountOnly) {
     query = query.not("old_price", "is", null).gt("old_price", 0);
   }
-  const q = filters.q ? sanitizeSearch(filters.q) : "";
+  const q = filters.q ? sanitizeProductSearch(filters.q) : "";
   if (q.length > 0) {
     query = query.ilike("name", `%${q}%`);
   }
@@ -261,7 +287,7 @@ export async function getActiveProducts(
     .order("created_at", { ascending: false });
 
   if (error) throw new Error(`Failed to load products: ${error.message}`);
-  return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+  return (data ?? []).map((raw) => mapProductSummary(toRawProduct(raw)));
 }
 
 /** Product summaries for an explicit id list (wishlist page). */
@@ -276,7 +302,7 @@ export async function getProductsByIds(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_SELECT)
+    .select(SUMMARY_PRODUCT_SELECT)
     .eq("is_active", true)
     .in("id", valid);
 
@@ -284,7 +310,10 @@ export async function getProductsByIds(
 
   // Keep the caller's order (wishlist insertion order).
   const byId = new Map(
-    (data ?? []).map((raw) => [toRawProduct(raw).id, mapProduct(toRawProduct(raw))])
+    (data ?? []).map((raw) => [
+      toRawProduct(raw).id,
+      mapProductSummary(toRawProduct(raw)),
+    ])
   );
   return valid
     .map((id) => byId.get(id))
@@ -298,7 +327,7 @@ export async function getBestSellers(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_SELECT)
+    .select(SUMMARY_PRODUCT_SELECT)
     .eq("is_active", true)
     .eq("featured", true)
     .order("sort_order", { ascending: true })
@@ -306,7 +335,9 @@ export async function getBestSellers(
     .limit(limit);
 
   if (error) throw new Error(`Failed to load products: ${error.message}`);
-  const featured = (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+  const featured = (data ?? []).map((raw) =>
+    mapProductSummary(toRawProduct(raw))
+  );
   if (featured.length > 0) return featured;
 
   // No featured products yet — fall back to the latest ones.
@@ -320,13 +351,13 @@ export async function getNewArrivals(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_SELECT)
+    .select(SUMMARY_PRODUCT_SELECT)
     .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(limit);
 
   if (error) throw new Error(`Failed to load products: ${error.message}`);
-  return (data ?? []).map((raw) => mapProduct(toRawProduct(raw)));
+  return (data ?? []).map((raw) => mapProductSummary(toRawProduct(raw)));
 }
 
 export const getProductBySlug = cache(
@@ -362,7 +393,7 @@ export const getRelatedProducts = cache(
     if (categoryId) {
       const { data, error } = await supabase
         .from("products")
-        .select(PRODUCT_SELECT)
+        .select(SUMMARY_PRODUCT_SELECT)
         .eq("is_active", true)
         .eq("category_id", categoryId)
         .neq("id", excludeId)
@@ -372,7 +403,7 @@ export const getRelatedProducts = cache(
 
       if (error) throw new Error(`Failed to load products: ${error.message}`);
       sameCategory.push(
-        ...(data ?? []).map((raw) => mapProduct(toRawProduct(raw)))
+        ...(data ?? []).map((raw) => mapProductSummary(toRawProduct(raw)))
       );
     }
 
@@ -382,14 +413,14 @@ export const getRelatedProducts = cache(
     const taken = new Set([excludeId, ...sameCategory.map((p) => p.id)]);
     const { data, error } = await supabase
       .from("products")
-      .select(PRODUCT_SELECT)
+      .select(SUMMARY_PRODUCT_SELECT)
       .eq("is_active", true)
       .order("created_at", { ascending: false })
       .limit(limit + taken.size);
 
     if (error) throw new Error(`Failed to load products: ${error.message}`);
     const filler = (data ?? [])
-      .map((raw) => mapProduct(toRawProduct(raw)))
+      .map((raw) => mapProductSummary(toRawProduct(raw)))
       .filter((product) => !taken.has(product.id))
       .slice(0, limit - sameCategory.length);
 
@@ -404,17 +435,29 @@ export const getRelatedProducts = cache(
  * Ordered by the storefront display order.
  */
 export async function getProductOptionsAdmin(): Promise<
-  { id: string; name: string; slug: string }[]
+  { id: string; name: string; slug: string; price: number }[]
 > {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("products")
-    .select("id, name, slug")
+    .select("id, name, slug, price")
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: false });
 
   if (error) throw new Error(`Failed to load products: ${error.message}`);
-  return (data ?? []) as { id: string; name: string; slug: string }[];
+  return (
+    (data ?? []) as {
+      id: string;
+      name: string;
+      slug: string;
+      price: number | string;
+    }[]
+  ).map((row) => ({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    price: toNumber(row.price),
+  }));
 }
 
 export async function getAllProductsAdmin(): Promise<ProductDetails[]> {

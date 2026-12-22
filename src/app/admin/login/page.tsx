@@ -29,7 +29,7 @@ export default async function AdminLoginPage() {
             width={64}
             height={64}
             className="size-16 rounded-lg object-contain"
-            priority
+            preload
           />
           <h1 className="mt-5 text-2xl font-bold">لوحة تحكم {SITE.name}</h1>
           <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">

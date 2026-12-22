@@ -140,7 +140,7 @@ export default async function AdminDashboardPage() {
         />
         <StatCard
           icon={Banknote}
-          label="إجمالي التكلفة"
+          label="تكلفة المنتجات"
           value={formatPrice(stats.totalCost)}
         />
         <StatCard

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { GOVERNORATES, MAX_QTY_PER_LINE, MAX_CART_LINES } from "@/lib/constants";
+import { isValidCityForGovernorate } from "@/lib/locations";
 
 /** Egyptian mobile numbers: 010 / 011 / 012 / 015 + 8 digits. */
 export const EGYPT_PHONE_REGEX = /^01[0125][0-9]{8}$/;
 
-export const checkoutCustomerSchema = z.object({
+const checkoutCustomerBaseSchema = z.object({
   fullName: z
     .string()
     .trim()
@@ -14,6 +15,19 @@ export const checkoutCustomerSchema = z.object({
     .string()
     .trim()
     .regex(EGYPT_PHONE_REGEX, "رقم الهاتف غير صحيح — مثال: 01012345678"),
+  alternatePhone: z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() === "" ? null : value,
+    z
+      .string()
+      .trim()
+      .regex(
+        EGYPT_PHONE_REGEX,
+        "رقم الهاتف البديل غير صحيح — مثال: 01012345678"
+      )
+      .nullable()
+      .optional()
+  ),
   governorate: z
     .string()
     .trim()
@@ -24,7 +38,7 @@ export const checkoutCustomerSchema = z.object({
   city: z
     .string()
     .trim()
-    .min(2, "يرجى إدخال المدينة")
+    .min(1, "يرجى اختيار المدينة")
     .max(60, "اسم المدينة طويل جدًا"),
   address: z
     .string()
@@ -33,6 +47,24 @@ export const checkoutCustomerSchema = z.object({
     .max(300, "العنوان طويل جدًا"),
   notes: z.string().trim().max(500, "الملاحظات طويلة جدًا").optional(),
 });
+
+function refineCustomerLocation(
+  data: { governorate: string; city: string },
+  ctx: z.RefinementCtx
+) {
+  if (!(GOVERNORATES as readonly string[]).includes(data.governorate)) return;
+  if (data.city.trim() === "") return;
+  if (!isValidCityForGovernorate(data.governorate, data.city)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "يرجى اختيار مدينة تابعة للمحافظة المختارة",
+      path: ["city"],
+    });
+  }
+}
+
+export const checkoutCustomerSchema =
+  checkoutCustomerBaseSchema.superRefine(refineCustomerLocation);
 
 export const cartLineSchema = z.object({
   productId: z.string().uuid("معرّف المنتج غير صحيح"),
@@ -51,12 +83,14 @@ export const cartLineSchema = z.object({
     .max(MAX_QTY_PER_LINE, `الحد الأقصى ${MAX_QTY_PER_LINE} قطع لكل مقاس`),
 });
 
-export const createOrderSchema = checkoutCustomerSchema.extend({
-  items: z
-    .array(cartLineSchema)
-    .min(1, "السلة فارغة")
-    .max(MAX_CART_LINES, "عدد المنتجات في السلة كبير جدًا"),
-});
+export const createOrderSchema = checkoutCustomerBaseSchema
+  .extend({
+    items: z
+      .array(cartLineSchema)
+      .min(1, "السلة فارغة")
+      .max(MAX_CART_LINES, "عدد المنتجات في السلة كبير جدًا"),
+  })
+  .superRefine(refineCustomerLocation);
 
 export type CheckoutCustomerInput = z.infer<typeof checkoutCustomerSchema>;
 export type CartLineInput = z.infer<typeof cartLineSchema>;
@@ -65,8 +99,9 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export const ORDER_ERROR_MESSAGES: Record<string, string> = {
   INVALID_NAME: "يرجى إدخال الاسم بالكامل",
   INVALID_PHONE: "رقم الهاتف غير صحيح",
+  INVALID_ALTERNATE_PHONE: "رقم الهاتف البديل غير صحيح",
   INVALID_GOVERNORATE: "يرجى اختيار المحافظة",
-  INVALID_CITY: "يرجى إدخال المدينة",
+  INVALID_CITY: "يرجى اختيار المدينة",
   INVALID_ADDRESS: "يرجى إدخال العنوان بالتفصيل",
   INVALID_NOTES: "الملاحظات طويلة جدًا",
   INVALID_ITEMS: "محتوى السلة غير صحيح",

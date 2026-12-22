@@ -243,6 +243,103 @@ describe("getCartQuoteAction", () => {
     expect(quote.subtotal).toBe(250 + 600);
     expect(quote.allAvailable).toBe(true);
   });
+
+  it("applies admin quantity tiers to quote totals", async () => {
+    const tieredProduct = {
+      ...PRODUCT_ROW,
+      price: 250,
+      old_price: null,
+      quantity_tiers: [{ quantity: 2, totalPrice: 400 }],
+    };
+    state.fake = createFakeSupabase({
+      tables: { products: { data: [tieredProduct], error: null } },
+    });
+    const quote = await getCartQuoteAction([
+      { productId: UUID, size: "M", quantity: 2 },
+    ]);
+    expect(quote.allAvailable).toBe(true);
+    expect(quote.subtotal).toBe(400);
+    expect(quote.lines[0]).toMatchObject({
+      lineSubtotal: 400,
+      regularSubtotal: 500,
+      discount: 100,
+      quantityTiers: [{ quantity: 2, totalPrice: 400 }],
+    });
+  });
+
+  it("applies complementary product pair pricing across cart lines", async () => {
+    const partnerId = UUID2;
+    const productA = {
+      ...PRODUCT_ROW,
+      price: 250,
+      old_price: null,
+      bundle_product_id: partnerId,
+      bundle_price: 500,
+      product_sizes: [{ size: "M", stock: 5 }],
+    };
+    const productB = {
+      ...PRODUCT_ROW,
+      id: partnerId,
+      name: "بالطو أبيض",
+      slug: "white-coat",
+      price: 300,
+      old_price: null,
+      product_sizes: [{ size: "M", stock: 5 }],
+    };
+    state.fake = createFakeSupabase({
+      tables: { products: { data: [productA, productB], error: null } },
+    });
+    const quote = await getCartQuoteAction([
+      { productId: UUID, size: "M", quantity: 1 },
+      { productId: partnerId, size: "M", quantity: 1 },
+    ]);
+    expect(quote.allAvailable).toBe(true);
+    expect(quote.subtotal).toBe(500);
+    expect(quote.lines[0]).toMatchObject({
+      lineSubtotal: 227.27,
+      regularSubtotal: 250,
+      discount: 22.73,
+      bundleProductId: partnerId,
+      bundlePrice: 500,
+    });
+    expect(quote.lines[1]).toMatchObject({
+      lineSubtotal: 272.73,
+      regularSubtotal: 300,
+      discount: 27.27,
+    });
+  });
+
+  it("prices only available lines with offers", async () => {
+    const partnerId = UUID2;
+    const productA = {
+      ...PRODUCT_ROW,
+      price: 250,
+      old_price: null,
+      quantity_tiers: [{ quantity: 2, totalPrice: 400 }],
+      bundle_product_id: partnerId,
+      bundle_price: 450,
+      product_sizes: [{ size: "M", stock: 5 }],
+    };
+    const productB = {
+      ...PRODUCT_ROW,
+      id: partnerId,
+      name: "بالطو أبيض",
+      slug: "white-coat",
+      price: 300,
+      old_price: null,
+      product_sizes: [{ size: "M", stock: 0 }],
+    };
+    state.fake = createFakeSupabase({
+      tables: { products: { data: [productA, productB], error: null } },
+    });
+    const quote = await getCartQuoteAction([
+      { productId: UUID, size: "M", quantity: 2 },
+      { productId: partnerId, size: "M", quantity: 1 },
+    ]);
+    expect(quote.allAvailable).toBe(false);
+    expect(quote.lines[1]?.reason).toBe("OUT_OF_STOCK");
+    expect(quote.subtotal).toBe(400);
+  });
 });
 
 describe("createOrderAction", () => {
@@ -293,6 +390,7 @@ describe("createOrderAction", () => {
     const result = await createOrderAction(orderInput);
     expect(result.ok).toBe(false);
     expect("error" in result && result.error).toContain("رقم الهاتف");
+    if (!result.ok) expect(result.errorCode).toBe("INVALID_PHONE");
   });
 
   it("explains out-of-stock failures with product name and size", async () => {
@@ -308,6 +406,7 @@ describe("createOrderAction", () => {
     const result = await createOrderAction(orderInput);
     expect("error" in result && result.error).toContain("اسكراب أخضر");
     expect("error" in result && result.error).toContain("M");
+    if (!result.ok) expect(result.errorCode).toBe("OUT_OF_STOCK");
   });
 
   it("creates the order and sends the notification email", async () => {
@@ -318,6 +417,7 @@ describe("createOrderAction", () => {
           // customer data reaches the RPC normalized
           expect(args.p_customer_name).toBe(VALID_CUSTOMER.fullName);
           expect(args.p_phone).toBe(VALID_CUSTOMER.phone);
+          expect(args.p_alternate_phone).toBeNull();
           expect(args.p_items).toEqual([
             { product_id: UUID, size: "M", color: null, quantity: 1 },
           ]);
@@ -362,6 +462,78 @@ describe("createOrderAction", () => {
       orderNumber: "BS-100042",
       total: 250,
     });
+  });
+
+  it("passes the optional alternate phone to the rpc and notifications", async () => {
+    state.fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: (args) => {
+          expect(args.p_alternate_phone).toBe("01123456789");
+          return {
+            data: {
+              order_id: "o1",
+              order_number: "BT-100046",
+              subtotal: 250,
+              total: 250,
+              items: [],
+            },
+            error: null,
+          };
+        },
+      },
+    });
+
+    const result = await createOrderAction({
+      ...orderInput,
+      alternatePhone: " 01123456789 ",
+    });
+    expect(result.ok).toBe(true);
+    const emailCall = sendEmail.mock.calls[0] as unknown[] | undefined;
+    const telegramCall = sendTelegram.mock.calls[0] as unknown[] | undefined;
+    expect(emailCall?.[0]).toMatchObject({ alternatePhone: "01123456789" });
+    expect(telegramCall?.[0]).toMatchObject({ alternatePhone: "01123456789" });
+  });
+
+  it("treats an empty alternate phone as omitted", async () => {
+    state.fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: (args) => {
+          expect(args.p_alternate_phone).toBeNull();
+          return {
+            data: {
+              order_id: "o1",
+              order_number: "BT-100047",
+              subtotal: 250,
+              total: 250,
+              items: [],
+            },
+            error: null,
+          };
+        },
+      },
+    });
+
+    const result = await createOrderAction({
+      ...orderInput,
+      alternatePhone: "   ",
+    });
+    expect(result.ok).toBe(true);
+    const emailCall = sendEmail.mock.calls[0] as unknown[] | undefined;
+    expect(emailCall?.[0]).toMatchObject({ alternatePhone: null });
+  });
+
+  it("returns a field error for an invalid alternate phone", async () => {
+    state.fake = createFakeSupabase();
+    const result = await createOrderAction({
+      ...orderInput,
+      alternatePhone: "12345",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.fieldErrors?.alternatePhone).toBeTruthy();
+    }
   });
 
   it("passes shipping fee and discount to both notifications", async () => {
@@ -547,6 +719,74 @@ describe("createOrderAction", () => {
     expect(tracking?.args).toMatchObject({
       p_visit_id: null,
       p_visitor_id: null,
+    });
+  });
+
+  it("matches analytics item prices when the rpc returns items in sorted order", async () => {
+    const fake = createFakeSupabase({
+      tables: { settings: { data: [], error: null } },
+      rpc: {
+        create_order: () => ({
+          data: {
+            order_id: "o1",
+            order_number: "BT-100048",
+            subtotal: 850,
+            total: 850,
+            items: [
+              {
+                name: "منتج ب",
+                size: "M",
+                color: null,
+                quantity: 2,
+                unit_price: 300,
+                subtotal: 600,
+              },
+              {
+                name: "منتج أ",
+                size: "L",
+                color: null,
+                quantity: 1,
+                unit_price: 250,
+                subtotal: 250,
+              },
+            ],
+          },
+          error: null,
+        }),
+        track_analytics_event: () => ({ data: null, error: null }),
+      },
+    });
+    state.fake = fake;
+
+    const result = await createOrderAction({
+      ...orderInput,
+      items: [
+        { productId: UUID, size: "L", color: null, quantity: 1 },
+        { productId: UUID2, size: "M", color: null, quantity: 2 },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    const tracking = fake.__rpcCalls.find(
+      (call) => call.name === "track_analytics_event"
+    );
+    expect(tracking?.args.p_product_id).toBeNull();
+    expect(tracking?.args.p_metadata).toMatchObject({
+      items: [
+        {
+          productId: UUID,
+          name: "منتج أ",
+          size: "L",
+          quantity: 1,
+          unitPrice: 250,
+        },
+        {
+          productId: UUID2,
+          name: "منتج ب",
+          size: "M",
+          quantity: 2,
+          unitPrice: 300,
+        },
+      ],
     });
   });
 });

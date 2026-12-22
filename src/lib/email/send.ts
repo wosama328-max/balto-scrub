@@ -17,6 +17,22 @@ import {
 
 export type SendResult = { ok: boolean; error?: string };
 
+const EMAIL_TIMEOUT_MS = 5_000;
+
+/** Bounds a best-effort Resend call so it can never hang order creation. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("email notification timed out")),
+      ms
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
 export async function sendOrderNotificationEmail(
   data: OrderNotificationData
 ): Promise<SendResult> {
@@ -43,12 +59,15 @@ export async function sendOrderNotificationEmail(
       process.env.RESEND_FROM_EMAIL?.trim() ||
       "Bitora <onboarding@resend.dev>";
 
-    const { error } = await resend.emails.send({
-      from,
-      to: adminEmail,
-      subject,
-      html,
-    });
+    const { error } = await withTimeout(
+      resend.emails.send({
+        from,
+        to: adminEmail,
+        subject,
+        html,
+      }),
+      EMAIL_TIMEOUT_MS
+    );
 
     if (error) {
       console.error("[email] Resend rejected the order notification:", error);

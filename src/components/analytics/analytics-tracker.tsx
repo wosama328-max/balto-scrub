@@ -133,9 +133,14 @@ export function AnalyticsTracker() {
       );
     };
 
+    let scrollFrame = 0;
     const onScroll = () => {
-      const percent = scrollPercent();
-      if (percent > maxScroll) maxScroll = percent;
+      if (scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        const percent = scrollPercent();
+        if (percent > maxScroll) maxScroll = percent;
+      });
     };
 
     const onVisibility = () => {
@@ -159,6 +164,7 @@ export function AnalyticsTracker() {
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
       window.clearInterval(interval);
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);

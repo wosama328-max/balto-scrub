@@ -94,8 +94,12 @@ export function hasGovernorateFee(
 }
 
 /**
- * Authoritative shipping fee. MUST mirror the `create_order` RPC
- * (sql/11_shipping_settings.sql).
+ * Authoritative shipping fee charged to the customer. MUST mirror the
+ * `create_order` RPC (sql/18_free_shipping_profit.sql).
+ *
+ * Returning 0 means the fee was waived, not that shipping is free for
+ * the store: the normal fee is still the courier's cost and `create_order`
+ * snapshots it in `orders.shipping_cost` so profit can subtract it.
  */
 export function calcShippingFee(
   config: ShippingConfig,

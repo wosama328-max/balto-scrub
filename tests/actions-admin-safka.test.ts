@@ -3,7 +3,6 @@ import {
   createFakeSupabase,
   mockNextServerModules,
   type FakeCall,
-  type FakeResult,
 } from "./helpers/fake-supabase";
 
 const state = vi.hoisted(() => ({ fake: null as unknown }));
@@ -376,71 +375,115 @@ describe("Safka price list actions", () => {
 });
 
 describe("linkSafkaOrderAction", () => {
+  const REGISTERED_ROW = {
+    id: ORDER_ID,
+    safka_serial_number: "sk-123456",
+    safka_claim_user_id: null,
+    safka_claim_user_email: null,
+    safka_claim_started_at: null,
+    safka_claim_expires_at: null,
+    safka_registered_by_email: "admin@test.com",
+    safka_registered_at: "2026-12-22T10:00:00Z",
+  };
+
   it("validates the order id and serial length", async () => {
     state.fake = createFakeSupabase({ user: ADMIN });
     expect((await linkSafkaOrderAction("bad-id", "sk-1")).ok).toBe(false);
     expect((await linkSafkaOrderAction(ORDER_ID, "x".repeat(81))).ok).toBe(false);
   });
 
-  it("links a serial number to the order", async () => {
-    const calls: FakeCall[] = [];
-    state.fake = createFakeSupabase({
+  it("completes registration through the atomic RPC", async () => {
+    const fake = createFakeSupabase({
       user: ADMIN,
-      onCall: (call) => calls.push(call),
+      rpc: {
+        safka_complete_order_registration: () => ({
+          data: { ok: true, code: "registered", serial_number: "sk-123456" },
+          error: null,
+        }),
+      },
+      tables: { "orders:select": { data: REGISTERED_ROW, error: null } },
     });
+    state.fake = fake;
     const res = await linkSafkaOrderAction(ORDER_ID, "  sk-123456  ");
     expect(res.ok).toBe(true);
-    const update = calls.find(
-      (call) => call.table === "orders" && call.op === "update"
-    );
-    expect(update?.payload).toEqual({
-      safka_serial_number: "sk-123456",
-      safka_order_id: null,
-      safka_status: null,
-      safka_status_ar: null,
-      safka_status_updated_at: null,
-      safka_rejection_reason: null,
+    expect(fake.__rpcCalls[0]).toMatchObject({
+      name: "safka_complete_order_registration",
+      args: { p_order_id: ORDER_ID, p_serial: "sk-123456" },
     });
-    expect(update?.filters).toContainEqual({
-      col: "id",
-      op: "eq",
-      value: ORDER_ID,
-    });
+    if (res.ok) {
+      expect(res.state?.phase).toBe("registered");
+      expect(res.state?.serialNumber).toBe("sk-123456");
+    }
+    expect(revalidateCalls).toContain(`/admin/orders/${ORDER_ID}`);
   });
 
-  it("clears both ids when the serial is emptied", async () => {
-    const calls: FakeCall[] = [];
-    state.fake = createFakeSupabase({
+  it("confirms registration without a serial when the input is empty", async () => {
+    const fake = createFakeSupabase({
       user: ADMIN,
-      onCall: (call) => calls.push(call),
+      rpc: {
+        safka_complete_order_registration: () => ({
+          data: {
+            ok: true,
+            code: "registered_without_serial",
+            serial_number: null,
+          },
+          error: null,
+        }),
+      },
+      tables: {
+        "orders:select": {
+          data: {
+            ...REGISTERED_ROW,
+            safka_serial_number: null,
+            safka_registered_by_email: "admin@test.com",
+            safka_registered_at: "2026-12-22T10:05:00Z",
+          },
+          error: null,
+        },
+      },
     });
+    state.fake = fake;
     const res = await linkSafkaOrderAction(ORDER_ID, "   ");
     expect(res.ok).toBe(true);
-    const update = calls.find(
-      (call) => call.table === "orders" && call.op === "update"
-    );
-    expect(update?.payload).toEqual({
-      safka_serial_number: null,
-      safka_order_id: null,
-      safka_status: null,
-      safka_status_ar: null,
-      safka_status_updated_at: null,
-      safka_rejection_reason: null,
+    expect(fake.__rpcCalls[0]?.args).toEqual({
+      p_order_id: ORDER_ID,
+      p_serial: null,
     });
+    if (res.ok) {
+      expect(res.state?.phase).toBe("registered");
+      expect(res.state?.serialNumber).toBeNull();
+      expect(res.message).toContain("تم تأكيد التسجيل");
+    }
   });
 
   it("reports duplicate serial links clearly", async () => {
-    const dup: FakeResult = {
-      data: null,
-      error: { message: "duplicate key value", code: "23505" },
-    };
     state.fake = createFakeSupabase({
       user: ADMIN,
-      tables: { "orders:update": dup },
+      rpc: {
+        safka_complete_order_registration: () => ({
+          data: { ok: false, code: "duplicate_serial" },
+          error: null,
+        }),
+      },
     });
     const res = await linkSafkaOrderAction(ORDER_ID, "sk-used");
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("مرتبط بطلب آخر");
+  });
+
+  it("refuses to save without an active claim", async () => {
+    state.fake = createFakeSupabase({
+      user: ADMIN,
+      rpc: {
+        safka_complete_order_registration: () => ({
+          data: { ok: false, code: "claim_required" },
+          error: null,
+        }),
+      },
+    });
+    const res = await linkSafkaOrderAction(ORDER_ID, "sk-1");
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain("بدء التسجيل");
   });
 
   it("rejects unauthenticated callers", async () => {

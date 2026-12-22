@@ -1,20 +1,23 @@
 import type { MetadataRoute } from "next";
 import { getActiveProducts } from "@/lib/db/products";
 import { getSiteUrl } from "@/lib/env";
+import { absoluteUrl } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = getSiteUrl();
+  const now = new Date();
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
-      url: `${base}/`,
+      url: getSiteUrl(),
+      lastModified: now,
       changeFrequency: "daily",
       priority: 1,
     },
     {
-      url: `${base}/products`,
+      url: absoluteUrl("/products"),
+      lastModified: now,
       changeFrequency: "daily",
       priority: 0.9,
     },
@@ -25,10 +28,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [
       ...staticRoutes,
       ...products.map((product) => ({
-        url: `${base}/products/${product.slug}`,
-        lastModified: new Date(),
+        url: absoluteUrl(`/products/${product.slug}`),
+        lastModified: product.createdAt ? new Date(product.createdAt) : now,
         changeFrequency: "weekly" as const,
         priority: 0.8,
+        ...(product.imageUrl ? { images: [product.imageUrl] } : {}),
       })),
     ];
   } catch {

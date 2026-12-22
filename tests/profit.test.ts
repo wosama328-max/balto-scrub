@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcProfit } from "@/lib/profit";
+import { calcOrderProfit, calcProfit } from "@/lib/profit";
 
 describe("calcProfit", () => {
   it("calculates profit and margin percentage", () => {
@@ -27,5 +27,55 @@ describe("calcProfit", () => {
       profit: -50,
       marginPercent: 0,
     });
+  });
+});
+
+describe("calcOrderProfit", () => {
+  it("treats paid shipping as pass-through", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 500,
+        discount: 0,
+        itemsCost: 300,
+        shippingFee: 50,
+        shippingCost: 50,
+      })
+    ).toBe(200);
+  });
+
+  it("deducts the shipping cost when shipping is free", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 500,
+        discount: 0,
+        itemsCost: 300,
+        shippingFee: 0,
+        shippingCost: 50,
+      })
+    ).toBe(150);
+  });
+
+  it("subtracts order coupons and supports a loss", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 500,
+        discount: 100,
+        itemsCost: 400,
+        shippingFee: 0,
+        shippingCost: 50,
+      })
+    ).toBe(-50);
+  });
+
+  it("rounds to two decimals", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 199.99,
+        discount: 0,
+        itemsCost: 120.55,
+        shippingFee: 0,
+        shippingCost: 0.5,
+      })
+    ).toBe(78.94);
   });
 });

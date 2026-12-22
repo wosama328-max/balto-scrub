@@ -280,4 +280,121 @@ describe("saveProductAction — image colors", () => {
     );
     expect(insert?.payload).toMatchObject({ free_shipping: true });
   });
+
+  const PARTNER_ID = "44444444-4444-4444-4444-444444444444";
+
+  function partnerAwareFake(
+    partner: { id: string; price: number } | null,
+    calls: FakeCall[]
+  ) {
+    const base = createFakeSupabase({
+      user: ADMIN,
+      tables: {
+        settings: {
+          data: [
+            {
+              key: "product_platforms",
+              value: [{ value: "tajer", label: "تاجر" }],
+            },
+          ],
+          error: null,
+        },
+        products: { data: null, error: null },
+        "products:insert": { data: { id: PRODUCT_ID }, error: null },
+        product_sourcing: { data: null, error: null },
+        product_sizes: { data: null, error: null },
+        product_colors: { data: null, error: null },
+      },
+      onCall: (call) => calls.push(call),
+    });
+
+    type ThenableResult = {
+      eq: () => ThenableResult;
+      maybeSingle: () => ThenableResult;
+      then: (
+        onFulfilled?: (value: { data: unknown; error: null }) => unknown,
+        onRejected?: (reason: unknown) => unknown
+      ) => Promise<unknown>;
+    };
+
+    return {
+      ...base,
+      from(table: string) {
+        if (table !== "products") return base.from(table);
+        return {
+          select(select?: string) {
+            if (select === "id, price") {
+              const chain: ThenableResult = {
+                eq: () => chain,
+                maybeSingle: () => chain,
+                then: (onFulfilled, onRejected) =>
+                  Promise.resolve({ data: partner, error: null }).then(
+                    onFulfilled,
+                    onRejected
+                  ),
+              };
+              return chain;
+            }
+            return base.from(table).select(select);
+          },
+          insert: (payload: unknown) => base.from(table).insert(payload),
+          update: (payload: unknown) => base.from(table).update(payload),
+        };
+      },
+    };
+  }
+
+  it("saves quantity tiers and complementary bundle fields", async () => {
+    const calls: FakeCall[] = [];
+    state.fake = partnerAwareFake({ id: PARTNER_ID, price: 200 }, calls);
+
+    let redirectMessage = "";
+    try {
+      await saveProductAction(
+        { status: "idle" },
+        baseProductForm({
+          price: "100",
+          quantityTiers: JSON.stringify([
+            { quantity: 2, totalPrice: 160 },
+            { quantity: 3, totalPrice: 240 },
+          ]),
+          bundleProductId: PARTNER_ID,
+          bundlePrice: "250",
+        })
+      );
+    } catch (err) {
+      redirectMessage = err instanceof Error ? err.message : String(err);
+    }
+    expect(redirectMessage).toContain(
+      `/admin/products/${PRODUCT_ID}/edit?saved=1`
+    );
+
+    const insert = calls.find(
+      (call) => call.table === "products" && call.op === "insert"
+    );
+    expect(insert?.payload).toMatchObject({
+      quantity_tiers: [
+        { quantity: 2, totalPrice: 160 },
+        { quantity: 3, totalPrice: 240 },
+      ],
+      bundle_product_id: PARTNER_ID,
+      bundle_price: 250,
+    });
+  });
+
+  it("rejects a bundle price that is not cheaper than buying both separately", async () => {
+    const calls: FakeCall[] = [];
+    state.fake = partnerAwareFake({ id: PARTNER_ID, price: 200 }, calls);
+
+    const result = await saveProductAction(
+      { status: "idle" },
+      baseProductForm({
+        price: "100",
+        bundleProductId: PARTNER_ID,
+        bundlePrice: "300",
+      })
+    );
+    expect(result.status).toBe("error");
+    expect(result.fieldErrors?.bundlePrice).toBeTruthy();
+  });
 });

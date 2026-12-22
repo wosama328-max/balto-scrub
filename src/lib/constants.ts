@@ -123,4 +123,11 @@ export const LOW_STOCK_THRESHOLD = 5;
 /** How often the admin dashboard re-checks for new orders (ms). */
 export const ADMIN_PENDING_POLL_MS = 60_000;
 
+/** Safka order registration lock: lease duration (seconds). */
+export const ORDER_REGISTRATION_LEASE_SECONDS = 120;
+/** How often an open order page renews the admin's registration lock. */
+export const ORDER_REGISTRATION_HEARTBEAT_MS = 30_000;
+/** How often an open order page checks for other admins' changes (near real-time). */
+export const ORDER_REGISTRATION_POLL_MS = 1_500;
+
 export const STORAGE_BUCKET = "product-images";

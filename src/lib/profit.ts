@@ -17,3 +17,34 @@ export function calcProfit(price: number, costPrice: number): ProfitSummary {
     safePrice > 0 ? Math.round((profit / safePrice) * 100) : 0;
   return { profit, marginPercent };
 }
+
+export type OrderProfitInput = {
+  /** Product subtotal after offers, before the order coupon. */
+  subtotal: number;
+  /** Order-level coupon discount. */
+  discount: number;
+  /** Supplier cost for all order items. */
+  itemsCost: number;
+  /** Shipping collected from the customer (0 when free). */
+  shippingFee: number;
+  /** Actual courier cost (also set when shipping was waived). */
+  shippingCost: number;
+};
+
+/**
+ * Net order profit. Paid shipping is a pass-through (fee - cost = 0),
+ * while waived shipping is a real loss that reduces profit.
+ */
+export function calcOrderProfit(input: OrderProfitInput): number {
+  const safe = (value: number) => (Number.isFinite(value) ? value : 0);
+  const productRevenue = Math.max(safe(input.subtotal) - safe(input.discount), 0);
+  return (
+    Math.round(
+      (productRevenue +
+        safe(input.shippingFee) -
+        safe(input.shippingCost) -
+        safe(input.itemsCost)) *
+        100
+    ) / 100
+  );
+}

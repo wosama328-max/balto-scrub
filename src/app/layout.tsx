@@ -4,6 +4,13 @@ import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
 import { getSiteUrl, getSupabasePublicConfig } from "@/lib/env";
 import { SITE } from "@/lib/constants";
+import {
+  SITE_KEYWORDS,
+  buildOpenGraph,
+  buildRobots,
+  buildTwitter,
+  buildVerification,
+} from "@/lib/seo";
 import "./globals.css";
 
 const plexArabic = IBM_Plex_Sans_Arabic({
@@ -23,42 +30,51 @@ try {
   supabaseOrigin = null;
 }
 
+const siteUrl = getSiteUrl();
+const defaultTitle = `${SITE.name} | ${SITE.tagline}`;
+
 export const metadata: Metadata = {
-  metadataBase: new URL(getSiteUrl()),
+  metadataBase: new URL(siteUrl),
   title: {
-    default: `${SITE.name} | ${SITE.tagline}`,
+    default: defaultTitle,
     template: `%s | ${SITE.name}`,
   },
   description: SITE.description,
   applicationName: SITE.name,
-  keywords: [
-    "Bitora",
-    "متجر إلكتروني",
-    "تسوق أونلاين",
-    "منتجات مميزة",
-    "إلكترونيات",
-    "أدوات منزلية",
-    "موضة",
-    "جمال وعناية",
-    "دفع عند الاستلام",
-    "شحن لكل مصر",
-  ],
-  openGraph: {
-    type: "website",
-    locale: "ar_EG",
-    siteName: SITE.name,
-    title: `${SITE.name} | ${SITE.tagline}`,
+  keywords: SITE_KEYWORDS,
+  authors: [{ name: SITE.name, url: siteUrl }],
+  creator: SITE.name,
+  publisher: SITE.name,
+  category: "shopping",
+  robots: buildRobots(),
+  verification: buildVerification(),
+  openGraph: buildOpenGraph({
+    title: defaultTitle,
     description: SITE.description,
-    images: [{ url: "/bitora-mark-v2.png", width: 512, height: 512, alt: SITE.name }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `${SITE.name} | ${SITE.tagline}`,
+    url: "/",
+  }),
+  twitter: buildTwitter({
+    title: defaultTitle,
     description: SITE.description,
-    images: ["/bitora-mark-v2.png"],
-  },
+  }),
   icons: {
-    icon: "/icon.png",
+    icon: [{ url: "/icon.png", type: "image/png", sizes: "512x512" }],
+    shortcut: ["/bitora-mark-v2.png"],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  manifest: "/manifest.webmanifest",
+  formatDetection: {
+    telephone: false,
+    address: false,
+    email: false,
+  },
+  appleWebApp: {
+    capable: true,
+    title: SITE.name,
+    statusBarStyle: "default",
+  },
+  other: {
+    "msapplication-TileColor": "#c8f000",
   },
 };
 

@@ -49,6 +49,9 @@ export function ProductCard({
       quantity: 1,
       maxStock: selected.stock,
       freeShipping: product.freeShipping,
+      quantityTiers: product.quantityTiers,
+      bundleProductId: product.bundleProductId,
+      bundlePrice: product.bundlePrice,
     });
     trackAnalyticsEvent({
       eventType: "add_to_cart",
@@ -92,7 +95,7 @@ export function ProductCard({
             src={product.imageUrl}
             alt={product.name}
             fill
-            priority={priority}
+            preload={priority}
             sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1280px) 25vw, 20vw"
             className="object-contain transition-transform duration-500 group-hover:scale-[1.03]"
           />
@@ -103,7 +106,7 @@ export function ProductCard({
               alt={product.name}
               width={96}
               height={96}
-              priority={priority}
+              preload={priority}
               className="h-auto w-24 rounded-md object-contain opacity-80"
             />
           </span>

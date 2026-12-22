@@ -77,6 +77,27 @@ describe("checkout customer schema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts an optional alternate phone", () => {
+    expect(
+      checkoutCustomerSchema.safeParse({
+        ...VALID_CUSTOMER,
+        alternatePhone: "",
+      }).success
+    ).toBe(true);
+    expect(
+      checkoutCustomerSchema.safeParse({
+        ...VALID_CUSTOMER,
+        alternatePhone: "01123456789",
+      }).success
+    ).toBe(true);
+    expect(
+      checkoutCustomerSchema.safeParse({
+        ...VALID_CUSTOMER,
+        alternatePhone: "123",
+      }).success
+    ).toBe(false);
+  });
+
   it("rejects a governorate outside the list", () => {
     const result = checkoutCustomerSchema.safeParse({
       ...VALID_CUSTOMER,
@@ -89,6 +110,14 @@ describe("checkout customer schema", () => {
     const result = checkoutCustomerSchema.safeParse({
       ...VALID_CUSTOMER,
       city: "",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a city outside the selected governorate", () => {
+    const result = checkoutCustomerSchema.safeParse({
+      ...VALID_CUSTOMER,
+      city: "سموحة",
     });
     expect(result.success).toBe(false);
   });
@@ -379,5 +408,61 @@ describe("product form schema", () => {
       expect(result.data.oldPrice).toBe(950);
       expect(result.data.sizes[0]?.stock).toBe(5);
     }
+  });
+
+  it("accepts quantity tiers and a complementary bundle", () => {
+    const result = productFormSchema.safeParse({
+      ...VALID_PRODUCT,
+      price: 250,
+      oldPrice: null,
+      quantityTiers: [{ quantity: 2, totalPrice: "400" }],
+      bundleProductId: "33333333-3333-3333-3333-333333333333",
+      bundlePrice: "450",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.quantityTiers).toEqual([
+        { quantity: 2, totalPrice: 400 },
+      ]);
+      expect(result.data.bundleProductId).toBe(
+        "33333333-3333-3333-3333-333333333333"
+      );
+      expect(result.data.bundlePrice).toBe(450);
+    }
+  });
+
+  it("rejects duplicate or non-discounted quantity tiers", () => {
+    expect(
+      productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        quantityTiers: [
+          { quantity: 2, totalPrice: 300 },
+          { quantity: 2, totalPrice: 320 },
+        ],
+      }).success
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        quantityTiers: [{ quantity: 2, totalPrice: 1700 }],
+      }).success
+    ).toBe(false);
+  });
+
+  it("requires bundle partner and bundle price together", () => {
+    expect(
+      productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        bundleProductId: "33333333-3333-3333-3333-333333333333",
+        bundlePrice: null,
+      }).success
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({
+        ...VALID_PRODUCT,
+        bundleProductId: null,
+        bundlePrice: 500,
+      }).success
+    ).toBe(false);
   });
 });

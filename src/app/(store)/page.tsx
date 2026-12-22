@@ -1,4 +1,5 @@
 import { Fragment, Suspense, type ReactElement } from "react";
+import type { Metadata } from "next";
 import { Hero } from "@/components/home/hero";
 import { CategoriesSection } from "@/components/home/categories-section";
 import { DealsSection } from "@/components/home/deals-section";
@@ -19,9 +20,28 @@ import {
 import { getStoreSettings } from "@/lib/db/settings";
 import type { HomeSectionId, StoreSettings } from "@/lib/settings-shared";
 import { SITE } from "@/lib/constants";
-import { getSiteUrl } from "@/lib/env";
+import { JsonLd } from "@/components/seo/json-ld";
+import { homePageSchema } from "@/lib/structured-data";
+import { absoluteUrl, buildOpenGraph, buildRobots, buildTwitter } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: absoluteUrl("/"),
+    languages: { "ar-EG": absoluteUrl("/"), "x-default": absoluteUrl("/") },
+  },
+  openGraph: buildOpenGraph({
+    title: `${SITE.name} | ${SITE.tagline}`,
+    description: SITE.description,
+    url: absoluteUrl("/"),
+  }),
+  twitter: buildTwitter({
+    title: `${SITE.name} | ${SITE.tagline}`,
+    description: SITE.description,
+  }),
+  robots: buildRobots(),
+};
 
 /**
  * The banner sits on white, so the section right below it takes the surface
@@ -105,52 +125,20 @@ function renderSection(
 
 export default async function HomePage() {
   const settings = await getStoreSettings();
-  const siteUrl = getSiteUrl();
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": `${siteUrl}/#organization`,
-        name: SITE.name,
-        alternateName: SITE.nameLatin,
-        url: siteUrl,
-        logo: `${siteUrl}/bitora-mark-v2.png`,
-        description: SITE.description,
-        areaServed: "EG",
-      },
-      {
-        "@type": "WebSite",
-        "@id": `${siteUrl}/#website`,
-        url: siteUrl,
-        name: SITE.name,
-        inLanguage: "ar",
-        publisher: { "@id": `${siteUrl}/#organization` },
-        potentialAction: {
-          "@type": "SearchAction",
-          target: {
-            "@type": "EntryPoint",
-            urlTemplate: `${siteUrl}/products?q={search_term_string}`,
-          },
-          "query-input": "required name=search_term_string",
-        },
-      },
-    ],
-  };
-
   const sections = settings.homeSections.filter((s) => s.enabled);
   const heroEnabled = sections.some((section) => section.id === "hero");
   const contentSections = sections.filter((section) => section.id !== "hero");
 
+  const jsonLd = homePageSchema({
+    email: settings.storeEmail,
+    phone: settings.storePhone,
+    sameAs: [settings.facebookUrl, settings.instagramUrl],
+    includeFaq: sections.some((section) => section.id === "faq"),
+  });
+
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(jsonLd),
-        }}
-      />
+      <JsonLd data={jsonLd} />
 
       {heroEnabled ? <Hero slides={settings.bannerImages} /> : null}
 

@@ -8,6 +8,12 @@ import { ImageManager } from "@/components/admin/image-manager";
 import { VideoManager } from "@/components/admin/video-manager";
 import { saveProductAction } from "@/actions/admin/products";
 import { slugify } from "@/lib/slugify";
+import { formatPrice } from "@/lib/format";
+import {
+  MAX_QUANTITY_TIERS,
+  MAX_TIER_QUANTITY,
+  MIN_TIER_QUANTITY,
+} from "@/lib/offers";
 import { cn } from "@/lib/utils";
 import {
   COLOR_PRESETS,
@@ -32,6 +38,8 @@ const INITIAL_STATE: ProductFormState = { status: "idle" };
 
 type SizeRow = { size: string; stock: number };
 type ColorRow = { name: string; hex: string };
+type TierRow = { quantity: string; totalPrice: string };
+type BundleProductOption = { id: string; name: string; slug: string; price: number };
 
 function Switch({
   checked,
@@ -79,6 +87,7 @@ export function ProductForm({
   product,
   categories,
   platforms,
+  bundleProductOptions,
   saved,
   warning,
 }: {
@@ -86,6 +95,7 @@ export function ProductForm({
   product?: ProductDetails;
   categories: CategoryInfo[];
   platforms: SupplierPlatform[];
+  bundleProductOptions: BundleProductOption[];
   saved?: boolean;
   warning?: boolean;
 }) {
@@ -133,9 +143,30 @@ export function ProductForm({
   const [colors, setColors] = useState<ColorRow[]>(
     product?.colors.map((c) => ({ name: c.name, hex: c.hex })) ?? []
   );
+  const [tierRows, setTierRows] = useState<TierRow[]>(
+    (product?.quantityTiers ?? []).map((tier) => ({
+      quantity: String(tier.quantity),
+      totalPrice: String(tier.totalPrice),
+    }))
+  );
+  const [bundleProductId, setBundleProductId] = useState(
+    product?.bundleProductId ?? ""
+  );
+  const [bundlePrice, setBundlePrice] = useState(
+    product?.bundlePrice !== null && product?.bundlePrice !== undefined
+      ? String(product.bundlePrice)
+      : ""
+  );
 
   const [sizeError, setSizeError] = useState<string | null>(null);
   const [colorError, setColorError] = useState<string | null>(null);
+  const [offerError, setOfferError] = useState<string | null>(null);
+
+  const partnerOptions = bundleProductOptions.filter(
+    (option) => option.id !== product?.id
+  );
+  const selectedPartner =
+    partnerOptions.find((option) => option.id === bundleProductId) ?? null;
 
   // --- new image files (managed so we can preview/remove before submit)
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -249,6 +280,36 @@ export function ProductForm({
     }
   }
 
+  // --- quantity offers editor
+  function updateTierRow(index: number, patch: Partial<TierRow>) {
+    setTierRows((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
+    );
+  }
+
+  function addTierRow() {
+    setTierRows((rows) => {
+      if (rows.length >= MAX_QUANTITY_TIERS) return rows;
+      const used = new Set(rows.map((row) => Number(row.quantity)));
+      let nextQuantity = MIN_TIER_QUANTITY;
+      while (
+        nextQuantity <= MAX_TIER_QUANTITY &&
+        used.has(nextQuantity)
+      ) {
+        nextQuantity += 1;
+      }
+      if (nextQuantity > MAX_TIER_QUANTITY) return rows;
+      return [
+        ...rows,
+        { quantity: String(nextQuantity), totalPrice: "" },
+      ];
+    });
+  }
+
+  function removeTierRow(index: number) {
+    setTierRows((rows) => rows.filter((_, i) => i !== index));
+  }
+
   const fieldErrors = state.fieldErrors ?? {};
 
   const priceNumber = Number(price);
@@ -261,6 +322,19 @@ export function ProductForm({
   const profitSummary = hasProfitInputs
     ? calcProfit(priceNumber, costNumber)
     : null;
+
+  const combinedRegularPrice =
+    selectedPartner && Number.isFinite(priceNumber) && priceNumber > 0
+      ? priceNumber + selectedPartner.price
+      : null;
+  const parsedBundlePrice = Number(bundlePrice);
+  const bundleSavings =
+    combinedRegularPrice !== null &&
+    bundlePrice.trim() !== "" &&
+    Number.isFinite(parsedBundlePrice) &&
+    parsedBundlePrice > 0
+      ? combinedRegularPrice - parsedBundlePrice
+      : 0;
 
   function validateBeforeSubmit(): boolean {
     let ok = true;
@@ -294,6 +368,77 @@ export function ProductForm({
     } else {
       setColorError(null);
     }
+
+    // Quantity tiers + complementary bundle
+    let offersOk = true;
+    setOfferError(null);
+    const seenQuantities = new Set<number>();
+    for (let index = 0; index < tierRows.length; index++) {
+      const row = tierRows[index]!;
+      const qty = Number(row.quantity);
+      const total = Number(row.totalPrice);
+      if (
+        !Number.isInteger(qty) ||
+        qty < MIN_TIER_QUANTITY ||
+        qty > MAX_TIER_QUANTITY
+      ) {
+        setOfferError(
+          `عرض الكمية ${index + 1}: عدد القطع يجب أن يكون بين ${MIN_TIER_QUANTITY} و ${MAX_TIER_QUANTITY}`
+        );
+        offersOk = false;
+        break;
+      }
+      if (seenQuantities.has(qty)) {
+        setOfferError("لا يمكن تكرار نفس عدد القطع في أكثر من عرض");
+        offersOk = false;
+        break;
+      }
+      seenQuantities.add(qty);
+      if (row.totalPrice.trim() === "" || !Number.isFinite(total) || total <= 0) {
+        setOfferError(`عرض الكمية ${index + 1}: أدخل سعرًا إجماليًا صحيحًا`);
+        offersOk = false;
+        break;
+      }
+      if (
+        Number.isFinite(priceNumber) &&
+        priceNumber > 0 &&
+        total >= priceNumber * qty
+      ) {
+        setOfferError(
+          `عرض الكمية ${index + 1}: السعر الإجمالي يجب أن يكون أقل من السعر العادي (${formatPrice(priceNumber * qty)})`
+        );
+        offersOk = false;
+        break;
+      }
+    }
+    if (offersOk) {
+      const hasPartner = bundleProductId.trim().length > 0;
+      const hasBundlePrice = bundlePrice.trim().length > 0;
+      if (hasPartner && !hasBundlePrice) {
+        setOfferError("أدخل سعر الباقة مع المنتج المرافق");
+        offersOk = false;
+      } else if (!hasPartner && hasBundlePrice) {
+        setOfferError("اختر المنتج المرافق أولًا أو امسح سعر الباقة");
+        offersOk = false;
+      } else if (hasPartner && hasBundlePrice) {
+        const parsedBundlePrice = Number(bundlePrice);
+        if (!Number.isFinite(parsedBundlePrice) || parsedBundlePrice <= 0) {
+          setOfferError("أدخل سعرًا صحيحًا لباقة المنتجين");
+          offersOk = false;
+        } else if (
+          selectedPartner &&
+          Number.isFinite(priceNumber) &&
+          priceNumber > 0 &&
+          parsedBundlePrice >= priceNumber + selectedPartner.price
+        ) {
+          setOfferError(
+            `سعر الباقة يجب أن يكون أقل من سعر المنتجين معًا (${formatPrice(priceNumber + selectedPartner.price)})`
+          );
+          offersOk = false;
+        }
+      }
+    }
+    if (!offersOk) ok = false;
 
     return ok;
   }
@@ -333,6 +478,18 @@ export function ProductForm({
           newFiles.map((f) => f.color.trim() || null)
         )}
       />
+      <input
+        type="hidden"
+        name="quantityTiers"
+        value={JSON.stringify(
+          tierRows.map((row) => ({
+            quantity: Number(row.quantity) || 0,
+            totalPrice: Number(row.totalPrice) || 0,
+          }))
+        )}
+      />
+      <input type="hidden" name="bundleProductId" value={bundleProductId} />
+      <input type="hidden" name="bundlePrice" value={bundlePrice} />
 
       {/* Saved banner */}
       {saved && state.status !== "error" ? (
@@ -444,6 +601,216 @@ export function ProductForm({
                 hint="اتركه فارغًا إن لم يكن هناك خصم"
                 placeholder="999"
               />
+            </div>
+          </section>
+
+          {/* Offers: quantity tiers + complementary product bundle */}
+          <section className="card-surface space-y-5 p-5 sm:p-6">
+            <div>
+              <h2 className="font-bold">العروض والباقات</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                عروض الكمية للمنتج الواحد + عرض «اشتريهم معًا» مع منتج مرافق
+              </p>
+            </div>
+
+            {offerError || fieldErrors.quantityTiers ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-danger/25 bg-danger/5 px-4 py-3 text-xs font-medium leading-6 text-danger"
+              >
+                {offerError ?? fieldErrors.quantityTiers}
+              </p>
+            ) : null}
+
+            {/* Quantity tiers */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">عروض الكمية</h3>
+                <span className="text-xs text-muted">
+                  مثال: قطعتان بسعر 300 ج.م
+                </span>
+              </div>
+
+              {tierRows.length > 0 ? (
+                <div className="space-y-2.5">
+                  {tierRows.map((row, index) => {
+                    const qty = Number(row.quantity);
+                    const total = Number(row.totalPrice);
+                    const validQty =
+                      Number.isInteger(qty) &&
+                      qty >= MIN_TIER_QUANTITY &&
+                      qty <= MAX_TIER_QUANTITY;
+                    const validTotal =
+                      row.totalPrice.trim() !== "" &&
+                      Number.isFinite(total) &&
+                      total > 0;
+                    const regularTotal =
+                      validQty &&
+                      Number.isFinite(priceNumber) &&
+                      priceNumber > 0
+                        ? priceNumber * qty
+                        : null;
+                    const savings =
+                      validQty &&
+                      validTotal &&
+                      regularTotal !== null &&
+                      total < regularTotal
+                        ? regularTotal - total
+                        : 0;
+                    const perPiece =
+                      validQty && validTotal ? total / qty : null;
+                    const percent =
+                      savings > 0 && regularTotal
+                        ? Math.round((savings / regularTotal) * 100)
+                        : 0;
+
+                    return (
+                      <div
+                        key={index}
+                        className="rounded-lg border border-line bg-surface/60 p-3"
+                      >
+                        <div className="flex items-end gap-2.5">
+                          <div className="w-24 shrink-0">
+                            <label
+                              htmlFor={`tier-quantity-${index}`}
+                              className="mb-1 block text-[11px] font-medium text-muted"
+                            >
+                              عدد القطع
+                            </label>
+                            <input
+                              id={`tier-quantity-${index}`}
+                              type="number"
+                              min={MIN_TIER_QUANTITY}
+                              max={MAX_TIER_QUANTITY}
+                              step={1}
+                              inputMode="numeric"
+                              value={row.quantity}
+                              onChange={(e) =>
+                                updateTierRow(index, {
+                                  quantity: e.target.value,
+                                })
+                              }
+                              className="input-base text-center font-semibold"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <label
+                              htmlFor={`tier-price-${index}`}
+                              className="mb-1 block text-[11px] font-medium text-muted"
+                            >
+                              السعر الإجمالي (ج.م)
+                            </label>
+                            <input
+                              id={`tier-price-${index}`}
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              inputMode="decimal"
+                              value={row.totalPrice}
+                              onChange={(e) =>
+                                updateTierRow(index, {
+                                  totalPrice: e.target.value,
+                                })
+                              }
+                              placeholder="300"
+                              className="input-base"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeTierRow(index)}
+                            className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-danger/5 hover:text-danger"
+                            aria-label={`حذف عرض الكمية رقم ${index + 1}`}
+                          >
+                            <Trash2 className="size-4" aria-hidden />
+                          </button>
+                        </div>
+                        {validQty && validTotal && perPiece !== null ? (
+                          <p className="mt-2 text-[11px] font-medium text-muted">
+                            {formatPrice(perPiece)} للقطعة
+                            {savings > 0 && percent > 0 ? (
+                              <span className="text-brand-ink">
+                                {" "}
+                                — وفر {formatPrice(savings)} ({percent}%)
+                              </span>
+                            ) : null}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-dashed border-line bg-surface px-4 py-5 text-center text-xs leading-6 text-muted">
+                  لا توجد عروض كمية — المنتج يُباع بسعره العادي.
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={addTierRow}
+                disabled={tierRows.length >= MAX_QUANTITY_TIERS}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink/70 transition-colors hover:border-brand-line hover:text-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                إضافة عرض كمية
+              </button>
+            </div>
+
+            {/* Complementary product bundle */}
+            <div className="space-y-4 border-t border-line/70 pt-5">
+              <div>
+                <h3 className="text-sm font-semibold">
+                  اشتريهم معًا (منتج مرافق)
+                </h3>
+                <p className="mt-0.5 text-xs leading-5 text-muted">
+                  يظهر المنتج المرافق تحت وصف المنتج مع زر لإضافة الاثنين معًا
+                  بسعر خاص.
+                </p>
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Select
+                  id="bundle-partner-select"
+                  label="المنتج المرافق (اختياري)"
+                  value={bundleProductId}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setBundleProductId(next);
+                    if (!next) setBundlePrice("");
+                  }}
+                  error={fieldErrors.bundleProductId}
+                  options={[
+                    { value: "", label: "بدون منتج مرافق" },
+                    ...partnerOptions.map((option) => ({
+                      value: option.id,
+                      label: `${option.name} — ${formatPrice(option.price)}`,
+                    })),
+                  ]}
+                />
+                <Input
+                  id="bundle-price-input"
+                  label="سعر المنتجين معًا (ج.م)"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  value={bundlePrice}
+                  onChange={(e) => setBundlePrice(e.target.value)}
+                  error={fieldErrors.bundlePrice}
+                  disabled={!bundleProductId}
+                  placeholder="500"
+                  hint={
+                    selectedPartner && combinedRegularPrice !== null
+                      ? `السعر العادي للمنتجين معًا ${formatPrice(combinedRegularPrice)}${
+                          bundleSavings > 0
+                            ? ` — هيوفر العميل ${formatPrice(bundleSavings)}`
+                            : ""
+                        }`
+                      : "اختر المنتج المرافق أولًا"
+                  }
+                />
+              </div>
             </div>
           </section>
 
@@ -911,7 +1278,7 @@ export function ProductForm({
                 checked={freeShipping}
                 onChange={setFreeShipping}
                 label="شحن مجاني لهذا المنتج"
-                description="لو كل منتجات الطلب عليها شحن مجاني، الشحن يبقى مجاني للطلب كله"
+                description="لو كل منتجات الطلب عليها شحن مجاني، الشحن يبقى مجاني للطلب كله — وتكلفة الشحن تُخصم من صافي الربح"
               />
             </div>
           </section>

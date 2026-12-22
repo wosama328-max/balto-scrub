@@ -64,6 +64,18 @@ describe("renderOrderNotificationEmail", () => {
     expect(html).toContain("825");
   });
 
+  it("shows the alternate phone only when provided", () => {
+    const withoutAlternate = renderOrderNotificationEmail(BASE_DATA);
+    expect(withoutAlternate.html).not.toContain("الهاتف البديل");
+
+    const withAlternate = renderOrderNotificationEmail({
+      ...BASE_DATA,
+      alternatePhone: "01123456789",
+    });
+    expect(withAlternate.html).toContain("الهاتف البديل");
+    expect(withAlternate.html).toContain("01123456789");
+  });
+
   it("omits the notes row when there are no notes", () => {
     const withNotes = renderOrderNotificationEmail({
       ...BASE_DATA,

@@ -4,6 +4,8 @@
  * (PostgREST may return numerics as strings in some configurations).
  */
 
+import type { QuantityTier } from "@/lib/offers";
+
 export type OrderStatus =
   | "pending"
   | "confirmed"
@@ -52,6 +54,11 @@ export type ProductRow = {
   featured: boolean;
   /** When true, orders containing only free-shipping products ship free. */
   free_shipping: boolean;
+  /** Quantity bundle tiers: total price for an exact number of pieces. */
+  quantity_tiers: unknown;
+  /** Optional complementary product paired with this one at a bundle price. */
+  bundle_product_id: string | null;
+  bundle_price: number | string | null;
   created_at: string;
   updated_at: string;
 };
@@ -102,12 +109,15 @@ export type OrderRow = {
   order_number: string;
   customer_name: string;
   phone: string;
+  alternate_phone: string | null;
   governorate: string;
   city: string;
   address: string;
   notes: string | null;
   subtotal: number;
   shipping_fee: number;
+  /** Actual courier cost snapshot (also set when shipping was waived). */
+  shipping_cost: number;
   discount: number;
   coupon_code: string | null;
   total: number;
@@ -120,6 +130,13 @@ export type OrderRow = {
   safka_status_ar: string | null;
   safka_status_updated_at: string | null;
   safka_rejection_reason: SafkaRejectionReasonInfo | null;
+  /** Short-lived claim lock + registration audit (see sql/19). */
+  safka_claim_user_id: string | null;
+  safka_claim_user_email: string | null;
+  safka_claim_started_at: string | null;
+  safka_claim_expires_at: string | null;
+  safka_registered_by_email: string | null;
+  safka_registered_at: string | null;
 };
 
 export type OrderItemRow = {
@@ -192,6 +209,7 @@ export type ProductSummary = {
   id: string;
   name: string;
   slug: string;
+  createdAt: string;
   price: number;
   oldPrice: number | null;
   hasDiscount: boolean;
@@ -209,6 +227,11 @@ export type ProductSummary = {
   isActive: boolean;
   featured: boolean;
   freeShipping: boolean;
+  /** Admin-configured "buy N for X" offers. */
+  quantityTiers: QuantityTier[];
+  /** Recommended complementary product + combined bundle price. */
+  bundleProductId: string | null;
+  bundlePrice: number | null;
   /** Dropshipping platform/cost — populated in admin queries only. */
   sourcing: ProductSourcingInfo | null;
 };
@@ -217,7 +240,6 @@ export type ProductDetails = ProductSummary & {
   description: string | null;
   images: ProductImageInfo[];
   videos: ProductVideoInfo[];
-  createdAt: string;
   updatedAt: string;
 };
 

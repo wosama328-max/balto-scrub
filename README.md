@@ -18,14 +18,15 @@ A production-ready Arabic RTL dropshipping storefront: guest checkout with cash-
 - Product cards with inline option selection and **أضف للسلة**
 - Honest reviews section (empty state until real reviews exist — no fabricated content)
 - Persistent guest cart with color support (localStorage, cross-tab sync, no account required)
-- Checkout with Egyptian phone/governorate validation and a server-quoted order summary
+- Checkout with Egyptian phone/governorate validation, optional alternate phone (رقم الهاتف البديل), a city dropdown that lists cities of the selected governorate, and a server-quoted order summary
 - Order success page with new order numbers `BT-XXXXXX` (legacy `BS-XXXXXX` orders still trackable)
-- SEO: per-product metadata, canonical URLs, Open Graph, JSON-LD (Product + Organization), `sitemap.xml`, `robots.txt`
+- SEO: per-product metadata, canonical URLs, Open Graph/Twitter cards, JSON-LD (Organization/OnlineStore + WebSite + Product + Breadcrumb + FAQ), `sitemap.xml`, `robots.txt`, web manifest, Google Search Console verification + GA4 (env-driven)
 
 ### Admin dashboard (`/admin`)
 - Supabase Auth login (rate-limited, server-side protected routes: middleware **and** layout guard)
-- Stats overview: orders by status, total sales, **total sourcing cost**, **net profit (excluding shipping fees)**, 7-day sales chart, recent orders
+- Stats overview: orders by status, total sales, **total sourcing cost**, **net profit (after product cost + free-shipping cost; paid shipping is pass-through)**, 7-day sales chart, recent orders
 - Orders management: search / filter, pagination, order details, status updates
+- **Real-time Safka registration lock**: when several admins work on orders at the same time, an order is claimed with «جاري التسجيل» while one admin enters it on Safka, then «تم التسجيل» once confirmed — the Safka serial number is optional and can be added later. Another open account sees the state change live (polled every ~1.5s), cannot register the same order twice, and abandoned claims auto-expire after ~2 minutes
 - **Customers CRM** (`/admin/customers`): every purchasing customer is saved automatically by phone from orders (name, phone, last address, orders count, total spent excluding cancelled orders, first/last order), searchable list, full order history per customer, and admin-only notes + tags
 - **Per-product free shipping**: toggle «شحن مجاني لهذا المنتج» in the product form; when every line in an order is a free-shipping product the whole order ships free (mirrored in the authoritative `create_order` RPC)
 - **Sourcing & profit on every order**: each order item snapshots the supplier platform (تاجر / صفقة), real cost price, and supplier link at order time; order details show per-item cost/profit and total order profit
@@ -169,9 +170,13 @@ In the Supabase dashboard → **SQL Editor**, run in order:
 12. `sql/12_product_image_color.sql` — **required for color-linked images**: adds `product_images.color` + index so images can be linked to a product color
 13. `sql/13_supplier_platforms.sql` — **required for custom supplier platforms**: replaces the hard-coded `platform in ('tajer','safqa')` check on `product_sourcing` with a generic non-empty check so platforms added in `/admin/settings` can be saved
 14. `sql/14_safka_integration.sql` — **required for Safka integration**: `safka_integration` (admin-only API key + webhook secret + cached price list), `safka_product_links`, `safka_order_events`, Safka columns on `orders`, webhook RPCs (`safka_upsert_product`, `safka_apply_order_status`, `safka_store_key`) and an updated `track_order` that exposes Safka's detailed status/rejection reason
-15. `sql/15_free_shipping_profit_crm.sql` — **required**: `products.free_shipping`, updated `create_order` (free-shipping products waive shipping when the whole order qualifies), updated `admin_dashboard_stats` (`total_profit` excludes shipping fees), and the `customers` CRM table + sync trigger/backfill from orders
+15. `sql/15_free_shipping_profit_crm.sql` — **required**: `products.free_shipping`, updated `create_order` (free-shipping products waive shipping when the whole order qualifies), updated `admin_dashboard_stats` (paid shipping is pass-through), and the `customers` CRM table + sync trigger/backfill from orders
+16. `sql/16_product_offers.sql` — **required for quantity/complementary offers**: `products.quantity_tiers` (`[{ "quantity": 2, "totalPrice": 300 }]`), `products.bundle_product_id` + `bundle_price` (منتج مرافق + سعر الاثنين معًا), `product_offer_price()` helper, and updated `create_order` so checkout/order totals match the offers. Mirrors the client pricing engine in `src/lib/offers.ts`
+17. `sql/17_checkout_alternate_phone.sql` — **required for alternate phone**: adds nullable `orders.alternate_phone` (validated Egyptian mobile) and updates `create_order` to accept `p_alternate_phone` (replaces the legacy 8-arg overload). Run after `sql/16`.
+18. `sql/18_free_shipping_profit.sql` — **required for correct profit**: adds `orders.shipping_cost` (actual courier cost snapshot), makes `create_order` store it even when shipping is waived, and updates `admin_dashboard_stats` so free shipping is deducted from profit. Run after `sql/17`.
+19. `sql/19_safka_order_registration_lock.sql` — **required for multi-admin Safka order registration**: adds `orders.safka_claim_*` + `safka_registered_by_email`/`safka_registered_at` columns and atomic RPCs (`safka_claim_order_registration`, `safka_heartbeat_order_registration`, `safka_release_order_registration`, `safka_complete_order_registration`, `safka_unlink_order_registration`) so two accounts can never register the same order twice; the Safka serial number is optional when confirming registration. Run after `sql/18`.
 
-> **Upgrading an existing database?** All SQL files are idempotent. At minimum re-run `sql/08_bitora_dropshipping.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql`, `sql/13_supplier_platforms.sql` and `sql/15_free_shipping_profit_crm.sql` so the sourcing table, order snapshots, `BT-` numbering, profit stats, admin-controlled shipping RPCs, per-color product images, custom supplier platforms, per-product free shipping, shipping-free profit and the customers CRM are active. Re-run `sql/01_schema.sql` too if you want the full schema updated for fresh installs.
+> **Upgrading an existing database?** All SQL files are idempotent. At minimum re-run `sql/08_bitora_dropshipping.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql`, `sql/13_supplier_platforms.sql`, `sql/15_free_shipping_profit_crm.sql`, `sql/16_product_offers.sql`, `sql/17_checkout_alternate_phone.sql`, `sql/18_free_shipping_profit.sql` and `sql/19_safka_order_registration_lock.sql` so the sourcing table, order snapshots, `BT-` numbering, profit stats, admin-controlled shipping RPCs, per-color product images, custom supplier platforms, per-product free shipping, free-shipping cost accounting, the customers CRM, product offers (quantity tiers + bundle pricing), alternate phone support and the multi-admin Safka registration lock are active. Re-run `sql/01_schema.sql` too if you want the full schema updated for fresh installs.
 
 **Maintenance password:** the maintenance switch on `/admin/settings` asks
 for a password. You set it yourself in the SQL editor:
@@ -295,10 +300,11 @@ npm run dev        # http://localhost:3000
 3. Set the environment variables from `.env.example` in **Project → Settings → Environment Variables** (Production + Preview). Use the production `NEXT_PUBLIC_SITE_URL`.
 4. Deploy. `npm run build` runs automatically.
 5. Post-deploy checklist:
-   - Run `sql/08_bitora_dropshipping.sql`, `sql/09_product_videos.sql`, `sql/10_analytics.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql`, `sql/13_supplier_platforms.sql`, `sql/14_safka_integration.sql` and `sql/15_free_shipping_profit_crm.sql` (and the earlier SQL files for a fresh DB).
+   - Run `sql/08_bitora_dropshipping.sql`, `sql/09_product_videos.sql`, `sql/10_analytics.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql`, `sql/13_supplier_platforms.sql`, `sql/14_safka_integration.sql`, `sql/15_free_shipping_profit_crm.sql`, `sql/16_product_offers.sql`, `sql/17_checkout_alternate_phone.sql`, `sql/18_free_shipping_profit.sql` and `sql/19_safka_order_registration_lock.sql` (and the earlier SQL files for a fresh DB).
    - Place a test order → verify it appears in `/admin/orders`, starts with `BT-`, and both the Resend email and Telegram message arrive.
    - Verify sourcing cost/profit appears in `/admin/products`, `/admin/orders/[id]` and `/admin`.
    - Verify `https://your-domain/sitemap.xml` and `/robots.txt`.
+   - Follow `docs/SEO.md` to verify Google Search Console, submit the sitemap, and enable GA4 (set `NEXT_PUBLIC_SITE_URL` to the live domain first).
    - Visit the site with a `utm_*` / `fbclid` link, browse and add to cart, then check `/admin/analytics` shows the session and funnel; confirm events arrive in Meta Events Manager (Test Events while `META_TEST_EVENT_CODE` is set).
    - Supabase → Authentication → confirm public signup stays disabled.
 

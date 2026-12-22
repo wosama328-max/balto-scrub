@@ -9,7 +9,12 @@ import {
   StickyNote,
   User,
 } from "lucide-react";
-import { getOrderById, orderItemImageUrl } from "@/lib/db/orders";
+import {
+  getOrderById,
+  getOrderRegistrationState,
+  orderItemImageUrl,
+} from "@/lib/db/orders";
+import { buildOrderRegistrationState } from "@/lib/safka/registration";
 import { getStoreSettings } from "@/lib/db/settings";
 import {
   getSafkaOrderEventsAdmin,
@@ -21,6 +26,7 @@ import { OrderStatusSelect } from "@/components/admin/order-status-select";
 import { PlatformBadge } from "@/components/admin/platform-badge";
 import { SafkaOrderLink } from "@/components/admin/safka-order-link";
 import { formatDateTime, formatPrice } from "@/lib/format";
+import { calcOrderProfit } from "@/lib/profit";
 
 export const dynamic = "force-dynamic";
 
@@ -33,14 +39,17 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
   const { id } = await params;
   if (!UUID_REGEX.test(id)) notFound();
 
-  const [result, settings] = await Promise.all([
+  const [result, settings, registration] = await Promise.all([
     getOrderById(id),
     getStoreSettings(),
+    getOrderRegistrationState(id),
   ]);
   if (!result) notFound();
 
   const { order, items } = result;
   const platforms = settings.productPlatforms;
+  const registrationState =
+    registration ?? buildOrderRegistrationState(order, null);
 
   const [safkaEvents, safkaLinks] = await Promise.all([
     getSafkaOrderEventsAdmin(id, 10).catch(() => []),
@@ -51,12 +60,19 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
     ).catch(() => new Map<string, SafkaProductLink>()),
   ]);
 
-  const itemsRevenue = items.reduce((sum, item) => sum + item.subtotal, 0);
   const itemsCost = items.reduce(
     (sum, item) => sum + (item.cost_price ?? 0) * item.quantity,
     0
   );
-  const itemsProfit = Math.round((itemsRevenue - itemsCost) * 100) / 100;
+  // Paid shipping is pass-through (fee - cost = 0); waived shipping is a
+  // real loss that must reduce profit.
+  const orderProfit = calcOrderProfit({
+    subtotal: order.subtotal,
+    discount: order.discount,
+    itemsCost,
+    shippingFee: order.shipping_fee,
+    shippingCost: order.shipping_cost,
+  });
 
   return (
     <div className="space-y-6">
@@ -252,13 +268,21 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                 </div>
               ) : null}
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted">الشحن</span>
+                <span className="text-muted">الشحن (محصّل من العميل)</span>
                 <span className="font-semibold tabular-nums">
                   {order.shipping_fee === 0
                     ? "مجاني"
                     : formatPrice(order.shipping_fee)}
                 </span>
               </div>
+              {order.shipping_cost > 0 ? (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted">تكلفة الشحن الفعلية</span>
+                  <span className="font-semibold tabular-nums text-muted">
+                    −{formatPrice(order.shipping_cost)}
+                  </span>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted">تكلفة المنتجات (للمورد)</span>
                 <span className="font-semibold tabular-nums text-muted">
@@ -267,16 +291,16 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted">
-                  صافي ربح الطلب (بدون الشحن)
+                  صافي ربح الطلب (بعد الشحن)
                 </span>
                 <span
                   className={
-                    itemsProfit < 0
+                    orderProfit < 0
                       ? "font-bold tabular-nums text-danger"
                       : "font-bold tabular-nums text-success"
                   }
                 >
-                  {formatPrice(itemsProfit)}
+                  {formatPrice(orderProfit)}
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">
@@ -319,6 +343,18 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
                   >
                     {order.phone}
                   </a>
+                  {order.alternate_phone ? (
+                    <span className="mt-1 block text-xs text-muted">
+                      هاتف بديل:{" "}
+                      <a
+                        href={`tel:${order.alternate_phone}`}
+                        dir="ltr"
+                        className="font-semibold text-ink/80 transition-colors hover:text-brand-ink"
+                      >
+                        {order.alternate_phone}
+                      </a>
+                    </span>
+                  ) : null}
                   <Link
                     href={`/admin/customers?q=${encodeURIComponent(order.phone)}`}
                     className="mt-1 block text-[11px] font-semibold text-brand-ink hover:underline"
@@ -362,7 +398,7 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
           <h2 className="mb-4 font-bold">ربط صفقة</h2>
           <SafkaOrderLink
             orderId={order.id}
-            initialSerial={order.safka_serial_number}
+            initialState={registrationState}
             safkaStatus={order.safka_status}
             safkaStatusAr={order.safka_status_ar}
             safkaStatusUpdatedAt={order.safka_status_updated_at}

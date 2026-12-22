@@ -31,6 +31,9 @@ export function buildOrderTelegramMessage(data: OrderNotificationData): string {
     `<b>رقم الطلب:</b> <code>${escapeTelegramHtml(data.orderNumber)}</code>`,
     `<b>العميل:</b> ${escapeTelegramHtml(data.customerName)}`,
     `<b>الهاتف:</b> ${escapeTelegramHtml(data.phone)}`,
+    ...(data.alternatePhone
+      ? [`<b>الهاتف البديل:</b> ${escapeTelegramHtml(data.alternatePhone)}`]
+      : []),
     `<b>المحافظة:</b> ${escapeTelegramHtml(data.governorate)}`,
     `<b>المدينة:</b> ${escapeTelegramHtml(data.city)}`,
     `<b>العنوان:</b> ${escapeTelegramHtml(data.address)}`,
@@ -99,6 +102,8 @@ export async function sendOrderTelegramNotification(
           parse_mode: "HTML",
           disable_web_page_preview: true,
         }),
+        // Never let a slow Telegram API block the customer's order response.
+        signal: AbortSignal.timeout(5_000),
       }
     );
 

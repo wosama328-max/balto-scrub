@@ -65,6 +65,18 @@ describe("buildOrderTelegramMessage", () => {
     const message = buildOrderTelegramMessage({ ...ORDER_DATA, notes: null });
     expect(message).not.toContain("ملاحظات:");
   });
+
+  it("includes the alternate phone only when provided", () => {
+    const withoutAlternate = buildOrderTelegramMessage(ORDER_DATA);
+    expect(withoutAlternate).not.toContain("الهاتف البديل");
+
+    const withAlternate = buildOrderTelegramMessage({
+      ...ORDER_DATA,
+      alternatePhone: "01123456789",
+    });
+    expect(withAlternate).toContain("الهاتف البديل");
+    expect(withAlternate).toContain("01123456789");
+  });
 });
 
 describe("sendOrderTelegramNotification", () => {

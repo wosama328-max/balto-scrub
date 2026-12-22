@@ -1,4 +1,18 @@
+import type { OrderRegistrationState } from "@/lib/safka/registration";
+
 export type SafkaSimpleResult = { ok: true; message?: string } | { ok: false; error: string };
+
+export type SafkaRegistrationActionResult =
+  | {
+      ok: true;
+      message?: string;
+      state?: OrderRegistrationState | null;
+    }
+  | {
+      ok: false;
+      error: string;
+      state?: OrderRegistrationState | null;
+    };
 
 export type SafkaTestResult =
   | { ok: true; totalItems: number; sampleName: string | null; message: string }

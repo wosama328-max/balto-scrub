@@ -3,7 +3,9 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readOrderRegistrationState } from "@/lib/db/orders";
 import { ensureSafkaIntegration } from "@/lib/db/safka";
+import { ORDER_REGISTRATION_LEASE_SECONDS } from "@/lib/constants";
 import {
   SafkaApiError,
   fetchAllSafkaPriceList,
@@ -20,6 +22,7 @@ import type {
   SafkaImportResult,
   SafkaPriceListSyncResult,
   SafkaProductListResult,
+  SafkaRegistrationActionResult,
   SafkaShippingApplyResult,
   SafkaSimpleResult,
   SafkaTestResult,
@@ -33,8 +36,8 @@ async function requireAdmin() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { supabase, authorized: false as const };
-  return { supabase, authorized: true as const };
+  if (!user) return { supabase, authorized: false as const, user: null };
+  return { supabase, authorized: true as const, user };
 }
 
 function errorMessage(err: unknown): string {
@@ -48,6 +51,17 @@ function dbMigrationMessage(raw: string): string | null {
     /42P01|42P02|PGRST202|does not exist|schema cache|Could not find/i.test(raw)
   ) {
     return "جداول ودوال تكامل صفقة غير جاهزة — شغّل sql/14_safka_integration.sql في Supabase SQL Editor ثم أعد المحاولة";
+  }
+  return null;
+}
+
+function registrationMigrationMessage(raw: string): string | null {
+  if (
+    /42P01|42P02|PGRST202|42703|does not exist|schema cache|Could not find/i.test(
+      raw
+    )
+  ) {
+    return "أعمدة ودوال قفل تسجيل صفقة غير جاهزة — شغّل sql/19_safka_order_registration_lock.sql في Supabase SQL Editor ثم أعد المحاولة";
   }
   return null;
 }
@@ -377,14 +391,187 @@ export async function applySafkaShippingFeesAction(): Promise<SafkaShippingApply
 }
 
 /* ============================================================
-   Orders: link a bitora order to its Safka serial number
+   Orders: real-time registration lock on Safka + serial linking
    ============================================================ */
+
+export async function claimSafkaOrderRegistrationAction(
+  orderId: string,
+  options: { allowRegistered?: boolean } = {}
+): Promise<SafkaRegistrationActionResult> {
+  const { supabase, authorized, user } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(orderId)) {
+    return { ok: false, error: "معرّف الطلب غير صحيح" };
+  }
+
+  const allowRegistered = options?.allowRegistered === true;
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "safka_claim_order_registration",
+      {
+        p_order_id: orderId,
+        p_allow_registered: allowRegistered,
+        p_lease_seconds: ORDER_REGISTRATION_LEASE_SECONDS,
+      }
+    );
+    const state = await readOrderRegistrationState(
+      supabase,
+      orderId,
+      user.id
+    );
+
+    if (error) {
+      return {
+        ok: false,
+        error:
+          registrationMigrationMessage(error.message) ??
+          "تعذر بدء التسجيل — حاول مرة أخرى",
+        state,
+      };
+    }
+
+    const result = (data ?? {}) as Record<string, unknown>;
+    if (result.ok !== true) {
+      const code = String(result.code ?? "");
+      const lockedEmail =
+        typeof result.locked_by_email === "string"
+          ? result.locked_by_email
+          : "";
+      if (code === "already_registered") {
+        return {
+          ok: false,
+          error: "تم تسجيل هذا الطلب على صفقة بالفعل",
+          state,
+        };
+      }
+      if (code === "locked") {
+        const actionLabel = allowRegistered
+          ? "تعديل الربط"
+          : "التسجيل";
+        return {
+          ok: false,
+          error: lockedEmail
+            ? `جاري ${actionLabel} بواسطة ${lockedEmail}`
+            : `جاري ${actionLabel} بواسطة حساب آخر`,
+          state,
+        };
+      }
+      if (code === "not_found") {
+        return { ok: false, error: "الطلب غير موجود", state };
+      }
+      if (code === "unauthorized") {
+        return { ok: false, error: "غير مصرح لك بهذا الإجراء", state };
+      }
+      return {
+        ok: false,
+        error: "تعذر بدء التسجيل — حاول مرة أخرى",
+        state,
+      };
+    }
+
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderId}`);
+    return {
+      ok: true,
+      message: allowRegistered
+        ? "تم قفل الطلب للتعديل — التعديل محجوز لحسابك"
+        : "تم بدء التسجيل — الطلب محجوز لحسابك",
+      state,
+    };
+  } catch (err) {
+    const raw = errorMessage(err);
+    return {
+      ok: false,
+      error: registrationMigrationMessage(raw) ?? raw,
+      state: null,
+    };
+  }
+}
+
+export async function heartbeatSafkaOrderRegistrationAction(
+  orderId: string
+): Promise<{ ok: boolean }> {
+  const { supabase, authorized } = await requireAdmin();
+  if (!authorized) return { ok: false };
+  if (!UUID_REGEX.test(orderId)) return { ok: false };
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "safka_heartbeat_order_registration",
+      {
+        p_order_id: orderId,
+        p_lease_seconds: ORDER_REGISTRATION_LEASE_SECONDS,
+      }
+    );
+    if (error) return { ok: false };
+    return { ok: Boolean((data as Record<string, unknown> | null)?.ok) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function releaseSafkaOrderRegistrationAction(
+  orderId: string
+): Promise<SafkaRegistrationActionResult> {
+  const { supabase, authorized, user } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(orderId)) {
+    return { ok: false, error: "معرّف الطلب غير صحيح" };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "safka_release_order_registration",
+      { p_order_id: orderId }
+    );
+    const state = await readOrderRegistrationState(
+      supabase,
+      orderId,
+      user.id
+    );
+
+    if (error) {
+      return {
+        ok: false,
+        error:
+          registrationMigrationMessage(error.message) ??
+          "تعذر إلغاء التسجيل — حاول مرة أخرى",
+        state,
+      };
+    }
+
+    const result = (data ?? {}) as Record<string, unknown>;
+    if (result.ok !== true) {
+      const code = String(result.code ?? "");
+      if (code === "unauthorized") {
+        return { ok: false, error: "غير مصرح لك بهذا الإجراء", state };
+      }
+      return {
+        ok: false,
+        error: "تعذر إلغاء التسجيل — حاول مرة أخرى",
+        state,
+      };
+    }
+
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderId}`);
+    return { ok: true, message: "تم إلغاء التسجيل", state };
+  } catch (err) {
+    const raw = errorMessage(err);
+    return {
+      ok: false,
+      error: registrationMigrationMessage(raw) ?? raw,
+      state: null,
+    };
+  }
+}
 
 export async function linkSafkaOrderAction(
   orderId: string,
   serialNumber: string
-): Promise<SafkaSimpleResult> {
-  const { supabase, authorized } = await requireAdmin();
+): Promise<SafkaRegistrationActionResult> {
+  const { supabase, authorized, user } = await requireAdmin();
   if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
   if (!UUID_REGEX.test(orderId)) {
     return { ok: false, error: "معرّف الطلب غير صحيح" };
@@ -396,47 +583,174 @@ export async function linkSafkaOrderAction(
   }
   const value = raw.length > 0 ? raw : null;
 
-  const { error } = await supabase
-    .from("orders")
-    .update(
-      value === null
-        ? {
-            safka_serial_number: null,
-            safka_order_id: null,
-            safka_status: null,
-            safka_status_ar: null,
-            safka_status_updated_at: null,
-            safka_rejection_reason: null,
-          }
-        : {
-            safka_serial_number: value,
-            safka_order_id: null,
-            safka_status: null,
-            safka_status_ar: null,
-            safka_status_updated_at: null,
-            safka_rejection_reason: null,
-          }
-    )
-    .eq("id", orderId);
+  try {
+    const { data, error } = await supabase.rpc(
+      "safka_complete_order_registration",
+      {
+        p_order_id: orderId,
+        p_serial: value,
+      }
+    );
+    const state = await readOrderRegistrationState(
+      supabase,
+      orderId,
+      user.id
+    );
 
-  if (error) {
-    const migration = dbMigrationMessage(error.message);
-    if (migration) return { ok: false, error: migration };
-    if (/23505|duplicate/i.test(`${error.code ?? ""} ${error.message}`)) {
+    if (error) {
       return {
         ok: false,
-        error: "رقم طلب صفقة هذا مرتبط بطلب آخر بالفعل",
+        error:
+          registrationMigrationMessage(error.message) ??
+          (/23505|duplicate/i.test(`${error.code ?? ""} ${error.message}`)
+            ? "رقم طلب صفقة هذا مرتبط بطلب آخر بالفعل"
+            : "تعذر حفظ رقم طلب صفقة"),
+        state,
       };
     }
-    return { ok: false, error: "تعذر حفظ رقم طلب صفقة" };
+
+    const result = (data ?? {}) as Record<string, unknown>;
+    if (result.ok !== true) {
+      const code = String(result.code ?? "");
+      const lockedEmail =
+        typeof result.locked_by_email === "string"
+          ? result.locked_by_email
+          : "";
+      if (code === "duplicate_serial") {
+        return {
+          ok: false,
+          error: "رقم طلب صفقة هذا مرتبط بطلب آخر بالفعل",
+          state,
+        };
+      }
+      if (code === "already_registered") {
+        return {
+          ok: false,
+          error: "تم تسجيل هذا الطلب على صفقة بالفعل",
+          state,
+        };
+      }
+      if (code === "locked") {
+        return {
+          ok: false,
+          error: lockedEmail
+            ? `جاري التسجيل بواسطة ${lockedEmail}`
+            : "جاري التسجيل بواسطة حساب آخر",
+          state,
+        };
+      }
+      if (code === "claim_required") {
+        return {
+          ok: false,
+          error:
+            "انتهت مهلة التسجيل أو لم تبدأه — اضغط «بدء التسجيل» أولًا",
+          state,
+        };
+      }
+      if (code === "not_found") {
+        return { ok: false, error: "الطلب غير موجود", state };
+      }
+      if (code === "unauthorized") {
+        return { ok: false, error: "غير مصرح لك بهذا الإجراء", state };
+      }
+      if (code === "invalid_serial") {
+        return { ok: false, error: "رقم طلب صفقة غير صحيح", state };
+      }
+      return { ok: false, error: "تعذر حفظ رقم طلب صفقة", state };
+    }
+
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderId}`);
+    return {
+      ok: true,
+      state,
+      message: value
+        ? "تم تسجيل الطلب على صفقة — هيتحدّث تلقائيًا مع تغيّر حالته"
+        : "تم تأكيد التسجيل على صفقة",
+    };
+  } catch (err) {
+    const rawErr = errorMessage(err);
+    return {
+      ok: false,
+      error: registrationMigrationMessage(rawErr) ?? rawErr,
+      state: null,
+    };
+  }
+}
+
+/** Explicitly undo a confirmed registration (clears serial + statuses). */
+export async function unlinkSafkaOrderRegistrationAction(
+  orderId: string
+): Promise<SafkaRegistrationActionResult> {
+  const { supabase, authorized, user } = await requireAdmin();
+  if (!authorized) return { ok: false, error: "غير مصرح لك بهذا الإجراء" };
+  if (!UUID_REGEX.test(orderId)) {
+    return { ok: false, error: "معرّف الطلب غير صحيح" };
   }
 
-  revalidatePath("/admin/orders");
-  revalidatePath(`/admin/orders/${orderId}`);
-  return {
-    ok: true,
-    message: value
-      ? "تم ربط الطلب برقم صفقة — هيتحدّث تلقائيًا مع تغيّر حالته"
-      : "تم إلغاء ربط الطلب بصفقة",
-  };
+  try {
+    const { data, error } = await supabase.rpc(
+      "safka_unlink_order_registration",
+      { p_order_id: orderId }
+    );
+    const state = await readOrderRegistrationState(
+      supabase,
+      orderId,
+      user.id
+    );
+
+    if (error) {
+      return {
+        ok: false,
+        error:
+          registrationMigrationMessage(error.message) ??
+          "تعذر إلغاء الربط — حاول مرة أخرى",
+        state,
+      };
+    }
+
+    const result = (data ?? {}) as Record<string, unknown>;
+    if (result.ok !== true) {
+      const code = String(result.code ?? "");
+      const lockedEmail =
+        typeof result.locked_by_email === "string"
+          ? result.locked_by_email
+          : "";
+      if (code === "locked") {
+        return {
+          ok: false,
+          error: lockedEmail
+            ? `جاري تعديل الربط بواسطة ${lockedEmail}`
+            : "جاري تعديل الربط بواسطة حساب آخر",
+          state,
+        };
+      }
+      if (code === "claim_required") {
+        return {
+          ok: false,
+          error:
+            "انتهت مهلة التعديل أو لم تبدأه — اضغط «تعديل رقم صفقة» أولًا",
+          state,
+        };
+      }
+      if (code === "not_found") {
+        return { ok: false, error: "الطلب غير موجود", state };
+      }
+      if (code === "unauthorized") {
+        return { ok: false, error: "غير مصرح لك بهذا الإجراء", state };
+      }
+      return { ok: false, error: "تعذر إلغاء الربط — حاول مرة أخرى", state };
+    }
+
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${orderId}`);
+    return { ok: true, message: "تم إلغاء الربط بصفقة", state };
+  } catch (err) {
+    const rawErr = errorMessage(err);
+    return {
+      ok: false,
+      error: registrationMigrationMessage(rawErr) ?? rawErr,
+      state: null,
+    };
+  }
 }

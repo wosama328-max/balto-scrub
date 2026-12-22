@@ -37,6 +37,12 @@ import type {
 } from "@/lib/checkout-types";
 import { getProductImageUrl } from "@/lib/db/products";
 import { pickImageForColor } from "@/lib/product-colors";
+import {
+  normalizeQuantityTiers,
+  priceCartItems,
+  roundMoney,
+  type OfferProductInput,
+} from "@/lib/offers";
 
 /* ============================================================
    Cart quote — authoritative prices/stock for the checkout page.
@@ -52,6 +58,9 @@ type QuoteProductRow = {
   old_price: number | string | null;
   is_active: boolean;
   free_shipping: boolean;
+  quantity_tiers?: unknown;
+  bundle_product_id?: string | null;
+  bundle_price?: number | string | null;
   product_images: {
     storage_path: string;
     sort_order: number;
@@ -61,6 +70,27 @@ type QuoteProductRow = {
   product_sizes: { size: string; stock: number }[];
   product_colors: { name: string; hex: string }[];
 };
+
+function offerFieldsForProduct(product: QuoteProductRow) {
+  const quantityTiers = normalizeQuantityTiers(product.quantity_tiers);
+  const bundleProductId =
+    typeof product.bundle_product_id === "string" &&
+    product.bundle_product_id.trim().length > 0 &&
+    product.bundle_product_id.trim() !== product.id
+      ? product.bundle_product_id.trim()
+      : null;
+  const rawBundlePrice =
+    product.bundle_price === null || product.bundle_price === undefined
+      ? null
+      : Number(product.bundle_price);
+  const bundlePrice =
+    rawBundlePrice !== null &&
+    Number.isFinite(rawBundlePrice) &&
+    rawBundlePrice > 0
+      ? roundMoney(rawBundlePrice)
+      : null;
+  return { quantityTiers, bundleProductId, bundlePrice };
+}
 
 function toNumber(value: number | string | null | undefined): number {
   if (value === null || value === undefined) return 0;
@@ -102,7 +132,7 @@ export async function getCartQuoteAction(
   const { data, error } = await supabase
     .from("products")
     .select(
-      "id, name, slug, price, old_price, is_active, free_shipping, product_images(storage_path, sort_order, created_at, color), product_sizes(size, stock), product_colors(name, hex)"
+      "id, name, slug, price, old_price, is_active, free_shipping, quantity_tiers, bundle_product_id, bundle_price, product_images(storage_path, sort_order, created_at, color), product_sizes(size, stock), product_colors(name, hex)"
     )
     .in("id", ids);
 
@@ -129,6 +159,11 @@ export async function getCartQuoteAction(
     available: false,
     reason,
     lineSubtotal: null,
+    regularSubtotal: null,
+    discount: 0,
+    quantityTiers: [],
+    bundleProductId: null,
+    bundlePrice: null,
     freeShipping: false,
   });
 
@@ -169,6 +204,7 @@ export async function getCartQuoteAction(
           a.created_at.localeCompare(b.created_at)
       );
     const image = pickImageForColor(sortedImages, color);
+    const offers = offerFieldsForProduct(product);
 
     if (sizeRow.stock < line.quantity) {
       return {
@@ -182,6 +218,9 @@ export async function getCartQuoteAction(
         available: false,
         reason: "OUT_OF_STOCK",
         lineSubtotal: null,
+        regularSubtotal: null,
+        discount: 0,
+        ...offers,
         freeShipping: Boolean(product.free_shipping),
       };
     }
@@ -195,16 +234,43 @@ export async function getCartQuoteAction(
       imageUrl: image ? getProductImageUrl(image.storage_path) : null,
       stock: sizeRow.stock,
       available: true,
-      lineSubtotal: Math.round(price * line.quantity * 100) / 100,
+      lineSubtotal: null,
+      regularSubtotal: null,
+      discount: 0,
+      ...offers,
       freeShipping: Boolean(product.free_shipping),
     };
   });
 
+  // Apply quantity tiers + complementary pair bundles across available lines.
+  const availableIndexes: number[] = [];
+  const pricingInputs: OfferProductInput[] = [];
+  quoteLines.forEach((line, index) => {
+    if (!line.available) return;
+    availableIndexes.push(index);
+    pricingInputs.push({
+      productId: line.productId,
+      quantity: line.quantity,
+      unitPrice: line.price,
+      quantityTiers: line.quantityTiers,
+      bundleProductId: line.bundleProductId,
+      bundlePrice: line.bundlePrice,
+    });
+  });
+  const pricing = priceCartItems(pricingInputs);
+  availableIndexes.forEach((lineIndex, pricingIndex) => {
+    const priced = pricing.lines[pricingIndex]!;
+    const line = quoteLines[lineIndex]!;
+    quoteLines[lineIndex] = {
+      ...line,
+      lineSubtotal: priced.lineSubtotal,
+      regularSubtotal: priced.regularSubtotal,
+      discount: priced.discount,
+    };
+  });
+
   const allAvailable = quoteLines.every((l) => l.available);
-  const subtotal = quoteLines.reduce(
-    (sum, l) => sum + (l.lineSubtotal ?? 0),
-    0
-  );
+  const subtotal = pricing.subtotal;
 
   // Shipping comes from the admin settings (must mirror create_order RPC
   // in sql/11_shipping_settings.sql).
@@ -414,6 +480,7 @@ export async function createOrderAction(
       typeof input === "object" && input !== null
         ? String(input.couponCode ?? "").trim().toUpperCase() || null
         : null,
+    p_alternate_phone: parsed.data.alternatePhone ?? null,
   });
 
   if (error || !data) {
@@ -425,6 +492,7 @@ export async function createOrderAction(
       const [name, size] = detail.split("|");
       return {
         ok: false,
+        errorCode: trimmedCode,
         error:
           name && size
             ? `الكمية المطلوبة من «${name.trim()}» بمقاس ${size.trim()} غير متوفرة حاليًا — يرجى تعديل السلة`
@@ -435,6 +503,7 @@ export async function createOrderAction(
     if (trimmedCode === "COUPON_MIN_SUBTOTAL") {
       return {
         ok: false,
+        errorCode: trimmedCode,
         error:
           "الكود يحتاج سلة بقيمة أكبر — أزل الكوبون أو أضف منتجات ثم أعد المحاولة",
       };
@@ -442,6 +511,7 @@ export async function createOrderAction(
 
     return {
       ok: false,
+      errorCode: trimmedCode || undefined,
       error:
         ORDER_ERROR_MESSAGES[trimmedCode] ?? ORDER_ERROR_MESSAGES.ORDER_FAILED!,
     };
@@ -457,10 +527,29 @@ export async function createOrderAction(
   const metaEventId = randomUUID();
   const total = toNumber(result.total);
 
-  // Meta contents line up with the RPC result order (same input order).
+  // The RPC returns items sorted by product/size/color, not input order.
+  // Match each submitted line back to its RPC row (size + color + quantity)
+  // so analytics/Meta content ids line up with the right prices and names.
+  const rpcItems = Array.isArray(result.items) ? result.items : [];
+  const usedRpcIndexes = new Set<number>();
+  const matchedRpcItems = parsed.data.items.map((item) => {
+    const color = normalizeColor(item.color);
+    const index = rpcItems.findIndex(
+      (rpcItem, rpcIndex) =>
+        !usedRpcIndexes.has(rpcIndex) &&
+        rpcItem.size === item.size &&
+        (rpcItem.color ?? null) === color &&
+        Number(rpcItem.quantity) === item.quantity
+    );
+    if (index === -1) return undefined;
+    usedRpcIndexes.add(index);
+    return rpcItems[index];
+  });
+
+  // Meta contents keep the submitted line order and prices from the RPC.
   const purchaseContents: MetaContentsItem[] = parsed.data.items.map(
     (item, index) => {
-      const rpcItem = result.items[index];
+      const rpcItem = matchedRpcItems[index];
       return {
         id: item.productId,
         quantity: item.quantity,
@@ -490,7 +579,7 @@ export async function createOrderAction(
         orderId: result.order_id,
         items: parsed.data.items.map((item, index) => ({
           productId: item.productId,
-          name: result.items[index]?.name ?? null,
+          name: matchedRpcItems[index]?.name ?? null,
           size: item.size,
           color: item.color ?? null,
           quantity: item.quantity,
@@ -552,6 +641,7 @@ export async function createOrderAction(
     createdAtLabel: formatDateTime(new Date().toISOString()),
     customerName: parsed.data.fullName,
     phone: parsed.data.phone,
+    alternatePhone: parsed.data.alternatePhone ?? null,
     governorate: parsed.data.governorate,
     city: parsed.data.city,
     address: parsed.data.address,

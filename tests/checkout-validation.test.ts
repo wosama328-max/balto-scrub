@@ -7,6 +7,7 @@ import {
   ORDER_ERROR_MESSAGES,
 } from "@/lib/validation/checkout";
 import { GOVERNORATES, MAX_CART_LINES, MAX_QTY_PER_LINE } from "@/lib/constants";
+import { getGovernorateCities } from "@/lib/locations";
 
 const UUID = "11111111-1111-1111-1111-111111111111";
 
@@ -48,13 +49,61 @@ describe("checkoutCustomerSchema", () => {
         governorate: "محافظة وهمية",
       }).success
     ).toBe(false);
-    // every constant governorate passes
+    // every constant governorate passes with one of its own cities
     for (const g of GOVERNORATES) {
+      const city = getGovernorateCities(g)[0];
+      expect(city, `missing cities for ${g}`).toBeTruthy();
       expect(
-        checkoutCustomerSchema.safeParse({ ...VALID_CUSTOMER, governorate: g })
-          .success
+        checkoutCustomerSchema.safeParse({
+          ...VALID_CUSTOMER,
+          governorate: g,
+          city,
+        }).success
       ).toBe(true);
     }
+  });
+
+  it("rejects a city that does not belong to the selected governorate", () => {
+    expect(
+      checkoutCustomerSchema.safeParse({
+        ...VALID_CUSTOMER,
+        governorate: "القاهرة",
+        city: "الإسكندرية",
+      }).success
+    ).toBe(false);
+    expect(
+      checkoutCustomerSchema.safeParse({
+        ...VALID_CUSTOMER,
+        governorate: "الإسكندرية",
+        city: "سموحة",
+      }).success
+    ).toBe(true);
+  });
+
+  it("accepts an optional alternate phone and rejects an invalid one", () => {
+    const omitted = checkoutCustomerSchema.safeParse(VALID_CUSTOMER);
+    expect(omitted.success).toBe(true);
+
+    const empty = checkoutCustomerSchema.safeParse({
+      ...VALID_CUSTOMER,
+      alternatePhone: "   ",
+    });
+    expect(empty.success).toBe(true);
+    if (empty.success) expect(empty.data.alternatePhone).toBeNull();
+
+    const valid = checkoutCustomerSchema.safeParse({
+      ...VALID_CUSTOMER,
+      alternatePhone: " 01123456789 ",
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) expect(valid.data.alternatePhone).toBe("01123456789");
+
+    expect(
+      checkoutCustomerSchema.safeParse({
+        ...VALID_CUSTOMER,
+        alternatePhone: "0123456789",
+      }).success
+    ).toBe(false);
   });
 
   it("rejects short names, short addresses and bad phones", () => {
@@ -139,6 +188,7 @@ describe("ORDER_ERROR_MESSAGES", () => {
     for (const code of [
       "INVALID_NAME",
       "INVALID_PHONE",
+      "INVALID_ALTERNATE_PHONE",
       "INVALID_GOVERNORATE",
       "INVALID_CITY",
       "INVALID_ADDRESS",

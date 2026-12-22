@@ -19,7 +19,12 @@ export default async function OrderSuccessPage({ searchParams }: PageProps) {
   const orderNumber = (order ?? "").trim().toUpperCase();
   const isValid = ORDER_NUMBER_PATTERN.test(orderNumber);
   const totalNumber =
-    total && Number.isFinite(Number(total)) ? Number(total) : null;
+    total !== undefined &&
+    total.trim() !== "" &&
+    Number.isFinite(Number(total)) &&
+    Number(total) >= 0
+      ? Number(total)
+      : null;
 
   if (!isValid) {
     return (

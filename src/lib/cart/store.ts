@@ -9,6 +9,12 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { MAX_QTY_PER_LINE } from "@/lib/constants";
+import {
+  normalizeQuantityTiers,
+  priceCartItems,
+  roundMoney,
+  type QuantityTier,
+} from "@/lib/offers";
 
 export type CartItem = {
   productId: string;
@@ -22,6 +28,10 @@ export type CartItem = {
   maxStock: number;
   /** Display hint only — the server quote is authoritative. */
   freeShipping: boolean;
+  /** Display hints for offers — the server quote is authoritative. */
+  quantityTiers?: QuantityTier[];
+  bundleProductId?: string | null;
+  bundlePrice?: number | null;
 };
 
 export type AddCartItemInput = {
@@ -35,6 +45,9 @@ export type AddCartItemInput = {
   quantity: number;
   maxStock: number;
   freeShipping?: boolean;
+  quantityTiers?: QuantityTier[] | null;
+  bundleProductId?: string | null;
+  bundlePrice?: number | null;
 };
 
 const STORAGE_KEY = "balto-scrub-cart-v1";
@@ -62,6 +75,19 @@ function isValidItem(value: unknown): value is CartItem {
   );
 }
 
+function normalizeBundleProductId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeBundlePrice(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return roundMoney(value);
+}
+
 function normalize(item: CartItem): CartItem {
   return {
     ...item,
@@ -72,6 +98,9 @@ function normalize(item: CartItem): CartItem {
       Math.max(1, Math.floor(item.quantity)),
       Math.max(1, Math.min(item.maxStock, MAX_QTY_PER_LINE))
     ),
+    quantityTiers: normalizeQuantityTiers(item.quantityTiers),
+    bundleProductId: normalizeBundleProductId(item.bundleProductId),
+    bundlePrice: normalizeBundlePrice(item.bundlePrice),
   };
 }
 
@@ -148,6 +177,9 @@ export function mergeCartItem(
         color,
         freeShipping: input.freeShipping === true,
         quantity: Math.min(Math.max(1, input.quantity), cap),
+        quantityTiers: normalizeQuantityTiers(input.quantityTiers),
+        bundleProductId: normalizeBundleProductId(input.bundleProductId),
+        bundlePrice: normalizeBundlePrice(input.bundlePrice),
       },
     ];
   }
@@ -160,6 +192,18 @@ export function mergeCartItem(
     image: input.image ?? existing.image,
     freeShipping: input.freeShipping === true,
     quantity: Math.min(existing.quantity + input.quantity, cap),
+    quantityTiers:
+      input.quantityTiers !== undefined
+        ? normalizeQuantityTiers(input.quantityTiers)
+        : normalizeQuantityTiers(existing.quantityTiers),
+    bundleProductId:
+      input.bundleProductId !== undefined
+        ? normalizeBundleProductId(input.bundleProductId)
+        : normalizeBundleProductId(existing.bundleProductId),
+    bundlePrice:
+      input.bundlePrice !== undefined
+        ? normalizeBundlePrice(input.bundlePrice)
+        : normalizeBundlePrice(existing.bundlePrice),
   };
   return next;
 }
@@ -215,6 +259,9 @@ export const cartStore = {
       price: number;
       maxStock: number;
       freeShipping?: boolean;
+      quantityTiers?: QuantityTier[];
+      bundleProductId?: string | null;
+      bundlePrice?: number | null;
     }[]
   ): void {
     if (lines.length === 0) return;
@@ -233,6 +280,19 @@ export const cartStore = {
             typeof line.freeShipping === "boolean"
               ? line.freeShipping
               : item.freeShipping,
+          ...(line.quantityTiers !== undefined
+            ? { quantityTiers: normalizeQuantityTiers(line.quantityTiers) }
+            : {}),
+          ...(line.bundleProductId !== undefined
+            ? {
+                bundleProductId: normalizeBundleProductId(
+                  line.bundleProductId
+                ),
+              }
+            : {}),
+          ...(line.bundlePrice !== undefined
+            ? { bundlePrice: normalizeBundlePrice(line.bundlePrice) }
+            : {}),
           quantity: Math.min(
             item.quantity,
             Math.max(1, Math.min(maxStock, MAX_QTY_PER_LINE))
@@ -269,14 +329,25 @@ export function useCart() {
     () => items.reduce((sum, i) => sum + i.quantity, 0),
     [items]
   );
-  const subtotal = useMemo(
-    () => items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+  const pricing = useMemo(
+    () =>
+      priceCartItems(
+        items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPrice: item.price,
+          quantityTiers: item.quantityTiers,
+          bundleProductId: item.bundleProductId,
+          bundlePrice: item.bundlePrice,
+        }))
+      ),
     [items]
   );
+  const subtotal = pricing.subtotal;
 
   const clear = useCallback(() => cartStore.clear(), []);
 
-  return { items, count, subtotal, clear };
+  return { items, count, subtotal, pricing, clear };
 }
 
 if (typeof window !== "undefined") {

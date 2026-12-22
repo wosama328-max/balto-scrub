@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, Truck } from "lucide-react";
 import { ProductGallery } from "@/components/products/product-gallery";
 import { AddToCartPanel } from "@/components/products/add-to-cart-panel";
+import { BundleRecommendation } from "@/components/products/bundle-recommendation";
 import { ProductColorProvider } from "@/components/products/product-color-context";
 import { ProductGrid } from "@/components/products/product-card";
 import { ProductReviews } from "@/components/products/product-reviews";
@@ -11,10 +12,23 @@ import { WishlistButton } from "@/components/products/wishlist-button";
 import { ProductViewTracker } from "@/components/analytics/product-view-tracker";
 import { Price } from "@/components/ui/price";
 import { Badge } from "@/components/ui/badge";
-import { getProductBySlug, getRelatedProducts } from "@/lib/db/products";
+import { JsonLd } from "@/components/seo/json-ld";
+import {
+  getProductBySlug,
+  getProductsByIds,
+  getRelatedProducts,
+} from "@/lib/db/products";
 import { getApprovedReviews, getReviewSummary } from "@/lib/db/reviews";
-import { getSiteUrl } from "@/lib/env";
 import { SITE } from "@/lib/constants";
+import { productPageSchema } from "@/lib/structured-data";
+import {
+  buildOpenGraph,
+  buildRobots,
+  buildTwitter,
+  metaDescription,
+  resolveImageUrl,
+  type OgImage,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -35,21 +49,59 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const product = await getProductBySlug(slug);
 
   if (!product) {
-    return { title: "المنتج غير موجود" };
+    return {
+      title: "المنتج غير موجود",
+      robots: { index: false, follow: false },
+    };
   }
+
+  const description = metaDescription(
+    product.description,
+    `اشترِ ${product.name} من ${SITE.name} — دفع عند الاستلام وشحن لكل محافظات مصر.`
+  );
+
+  const imageUrls = (
+    product.images.length > 0
+      ? product.images.map((image) => image.url)
+      : product.imageUrl
+        ? [product.imageUrl]
+        : []
+  ).filter((url) => url.length > 0);
+
+  const images: OgImage[] = imageUrls.slice(0, 1).map((url) => ({
+    url: resolveImageUrl(url),
+    alt: product.name,
+  }));
+
+  const keywords = [
+    product.name,
+    product.category?.name,
+    ...product.colors.map((color) => color.name),
+    ...product.sizes.map((size) => size.size),
+    SITE.name,
+    "دفع عند الاستلام",
+    "شحن لكل مصر",
+  ].filter((keyword): keyword is string => Boolean(keyword && keyword.trim()));
+
+  const canonical = `/products/${product.slug}`;
 
   return {
     title: product.name,
-    description:
-      product.description?.slice(0, 160) ??
-      `اشترِ ${product.name} من ${SITE.name} — دفع عند الاستلام وشحن لكل محافظات مصر.`,
-    alternates: { canonical: `/products/${product.slug}` },
-    openGraph: {
+    description,
+    keywords,
+    alternates: { canonical },
+    robots: buildRobots(),
+    openGraph: buildOpenGraph({
       title: product.name,
-      description: product.description?.slice(0, 200) ?? undefined,
-      images: product.imageUrl ? [{ url: product.imageUrl }] : undefined,
-      type: "website",
-    },
+      description,
+      url: canonical,
+      images,
+    }),
+    twitter: buildTwitter({
+      title: product.name,
+      description,
+      images,
+    }),
   };
 }
 
@@ -60,45 +112,22 @@ export default async function ProductPage({ params }: PageProps) {
 
   if (!product) notFound();
 
-  const related = await getRelatedProducts(
-    product.id,
-    product.category?.id ?? null,
-    4
-  );
-  const [reviews, summary] = await Promise.all([
+  const [related, bundlePartners, reviews, summary] = await Promise.all([
+    getRelatedProducts(product.id, product.category?.id ?? null, 4),
+    product.bundleProductId && product.bundlePrice !== null
+      ? getProductsByIds([product.bundleProductId])
+      : Promise.resolve([]),
     getApprovedReviews(product.id),
     getReviewSummary(product.id),
   ]);
-  const siteUrl = getSiteUrl();
-
-  const productJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    description: product.description ?? undefined,
-    image: product.images.map((img) => img.url),
-    sku: product.id,
-    brand: { "@type": "Brand", name: SITE.name },
-    ...(summary.count > 0
-      ? {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: summary.average,
-            reviewCount: summary.count,
-          },
-        }
-      : {}),
-    offers: {
-      "@type": "Offer",
-      url: `${siteUrl}/products/${product.slug}`,
-      priceCurrency: "EGP",
-      price: product.price,
-      availability: product.inStock
-        ? "https://schema.org/InStock"
-        : "https://schema.org/OutOfStock",
-      itemCondition: "https://schema.org/NewCondition",
-    },
-  };
+  const bundlePartner =
+    bundlePartners.find(
+      (partner) =>
+        partner.id !== product.id &&
+        partner.inStock &&
+        product.bundlePrice !== null
+    ) ?? null;
+  const productJsonLd = productPageSchema(product, reviews, summary);
 
   // Product attributes (النوع / المادة / اللون / الخيارات / النمط / الفئة / الاستخدام)
   const attributes: { label: string; value: string }[] = [];
@@ -122,10 +151,7 @@ export default async function ProductPage({ params }: PageProps) {
 
   return (
     <div className="container-page py-8 sm:py-12">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
-      />
+      <JsonLd data={productJsonLd} />
       <ProductViewTracker
         product={{
           id: product.id,
@@ -164,7 +190,12 @@ export default async function ProductPage({ params }: PageProps) {
         </span>
       </nav>
 
-      <ProductColorProvider initialColor={product.colors[0]?.name ?? null}>
+      <ProductColorProvider
+        initialColor={product.colors[0]?.name ?? null}
+        initialSize={
+          product.sizes.length === 1 ? (product.sizes[0]?.size ?? null) : null
+        }
+      >
         <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-14">
           {/* Gallery */}
           <ProductGallery
@@ -207,7 +238,7 @@ export default async function ProductPage({ params }: PageProps) {
           </div>
 
           {/* Colors + sizes + quantity + add to cart + wishlist */}
-          <div className="order-2 lg:order-3">
+          <div id="product-buy-box" className="order-2 scroll-mt-24 lg:order-3">
             <AddToCartPanel product={product} />
 
             <div className="mt-3">
@@ -228,6 +259,17 @@ export default async function ProductPage({ params }: PageProps) {
               <p className="whitespace-pre-line text-sm leading-8 text-muted sm:text-base">
                 {product.description}
               </p>
+            </div>
+          ) : null}
+
+          {/* Complementary product bundle — directly under the description */}
+          {bundlePartner && product.bundlePrice !== null ? (
+            <div className="order-3 lg:order-2">
+              <BundleRecommendation
+                product={product}
+                partner={bundlePartner}
+                bundlePrice={product.bundlePrice}
+              />
             </div>
           ) : null}
 

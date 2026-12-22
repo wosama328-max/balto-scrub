@@ -3,6 +3,11 @@ import {
   PLATFORM_VALUE_MAX_LENGTH,
   PLATFORM_VALUE_PATTERN,
 } from "@/lib/platforms";
+import {
+  MAX_QUANTITY_TIERS,
+  MAX_TIER_QUANTITY,
+  MIN_TIER_QUANTITY,
+} from "@/lib/offers";
 
 export const SLUG_REGEX = /^[a-z0-9\u0600-\u06FF]+(?:-[a-z0-9\u0600-\u06FF]+)*$/;
 
@@ -23,6 +28,18 @@ export const productSizeSchema = z.object({
     .int("المخزون يجب أن يكون رقمًا صحيحًا")
     .min(0, "المخزون لا يمكن أن يكون سالبًا")
     .max(100_000, "المخزون كبير جدًا"),
+});
+
+export const productQuantityTierSchema = z.object({
+  quantity: z.coerce
+    .number({ invalid_type_error: "أدخل عدد القطع" })
+    .int("عدد القطع يجب أن يكون رقمًا صحيحًا")
+    .min(MIN_TIER_QUANTITY, `أقل عدد للعرض ${MIN_TIER_QUANTITY} قطع`)
+    .max(MAX_TIER_QUANTITY, `أقصى عدد للعرض ${MAX_TIER_QUANTITY} قطع`),
+  totalPrice: z.coerce
+    .number({ invalid_type_error: "أدخل سعر العرض" })
+    .positive("سعر العرض يجب أن يكون أكبر من صفر")
+    .max(1_000_000, "سعر العرض كبير جدًا"),
 });
 
 export const productFormSchema = z
@@ -92,6 +109,63 @@ export const productFormSchema = z
       .array(productColorSchema)
       .max(12, "عدد الألوان كبير جدًا")
       .default([]),
+    quantityTiers: z
+      .array(productQuantityTierSchema)
+      .max(MAX_QUANTITY_TIERS, `الحد الأقصى ${MAX_QUANTITY_TIERS} عروض كمية`)
+      .default([]),
+    bundleProductId: z
+      .string()
+      .trim()
+      .uuid("المنتج المرافق غير صحيح")
+      .nullable()
+      .default(null),
+    bundlePrice: z
+      .preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+        z.coerce
+          .number({ invalid_type_error: "أدخل سعر الباقة" })
+          .positive("سعر الباقة يجب أن يكون أكبر من صفر")
+          .max(1_000_000, "سعر الباقة كبير جدًا")
+          .nullable()
+      )
+      .default(null),
+  })
+  .superRefine((data, ctx) => {
+    const seenQuantities = new Set<number>();
+    data.quantityTiers.forEach((tier, index) => {
+      if (seenQuantities.has(tier.quantity)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "لا يمكن تكرار نفس عدد القطع في أكثر من عرض",
+          path: ["quantityTiers", index, "quantity"],
+        });
+      } else {
+        seenQuantities.add(tier.quantity);
+      }
+      const regularTotal = Math.round(data.price * tier.quantity * 100) / 100;
+      if (tier.totalPrice >= regularTotal) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "سعر العرض يجب أن يكون أقل من السعر العادي",
+          path: ["quantityTiers", index, "totalPrice"],
+        });
+      }
+    });
+
+    if (data.bundleProductId && data.bundlePrice === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "أدخل سعر الباقة مع المنتج المرافق",
+        path: ["bundlePrice"],
+      });
+    }
+    if (!data.bundleProductId && data.bundlePrice !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "اختر المنتج المرافق أولًا",
+        path: ["bundleProductId"],
+      });
+    }
   })
   .refine((data) => data.oldPrice === null || data.oldPrice > data.price, {
     message: "السعر القديم يجب أن يكون أكبر من السعر الحالي",

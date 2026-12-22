@@ -1,5 +1,9 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getProductImageUrl } from "@/lib/db/products";
+import {
+  buildOrderRegistrationState,
+  type OrderRegistrationState,
+} from "@/lib/safka/registration";
 import type {
   AdminOrder,
   DashboardStats,
@@ -30,12 +34,14 @@ function mapOrder(row: Record<string, unknown>): OrderRow {
     order_number: String(row.order_number),
     customer_name: String(row.customer_name),
     phone: String(row.phone),
+    alternate_phone: (row.alternate_phone as string | null) ?? null,
     governorate: String(row.governorate),
     city: String(row.city),
     address: String(row.address),
     notes: (row.notes as string | null) ?? null,
     subtotal: toNumber(row.subtotal as number | string),
     shipping_fee: toNumber(row.shipping_fee as number | string),
+    shipping_cost: toNumber(row.shipping_cost as number | string),
     discount: toNumber(row.discount as number | string),
     coupon_code: (row.coupon_code as string | null) ?? null,
     total: toNumber(row.total as number | string),
@@ -53,6 +59,16 @@ function mapOrder(row: Record<string, unknown>): OrderRow {
       !Array.isArray(row.safka_rejection_reason)
         ? (row.safka_rejection_reason as OrderRow["safka_rejection_reason"])
         : null,
+    safka_claim_user_id: (row.safka_claim_user_id as string | null) ?? null,
+    safka_claim_user_email:
+      (row.safka_claim_user_email as string | null) ?? null,
+    safka_claim_started_at:
+      (row.safka_claim_started_at as string | null) ?? null,
+    safka_claim_expires_at:
+      (row.safka_claim_expires_at as string | null) ?? null,
+    safka_registered_by_email:
+      (row.safka_registered_by_email as string | null) ?? null,
+    safka_registered_at: (row.safka_registered_at as string | null) ?? null,
   };
 }
 
@@ -78,7 +94,7 @@ export async function getOrders(
   const q = filters.q ? sanitizeSearch(filters.q) : "";
   if (q.length > 0) {
     query = query.or(
-      `order_number.ilike.%${q}%,customer_name.ilike.%${q}%,phone.ilike.%${q}%`
+      `order_number.ilike.%${q}%,customer_name.ilike.%${q}%,phone.ilike.%${q}%,alternate_phone.ilike.%${q}%`
     );
   }
 
@@ -148,6 +164,55 @@ export async function getOrderById(
   }));
 
   return { order: mapOrder(order as Record<string, unknown>), items: mappedItems };
+}
+
+/**
+ * Reads the Safka registration/lock state for one order using the admin
+ * session. Returns null when the order does not exist (or cannot be read).
+ */
+export async function readOrderRegistrationState(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orderId: string,
+  currentUserId: string | null
+): Promise<OrderRegistrationState | null> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select(
+      "id, safka_serial_number, safka_claim_user_id, safka_claim_user_email, safka_claim_started_at, safka_claim_expires_at, safka_registered_by_email, safka_registered_at"
+    )
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  const row = data as Record<string, unknown>;
+  return buildOrderRegistrationState(
+    {
+      id: String(row.id),
+      safka_serial_number: (row.safka_serial_number as string | null) ?? null,
+      safka_claim_user_id: (row.safka_claim_user_id as string | null) ?? null,
+      safka_claim_user_email:
+        (row.safka_claim_user_email as string | null) ?? null,
+      safka_claim_started_at:
+        (row.safka_claim_started_at as string | null) ?? null,
+      safka_claim_expires_at:
+        (row.safka_claim_expires_at as string | null) ?? null,
+      safka_registered_by_email:
+        (row.safka_registered_by_email as string | null) ?? null,
+      safka_registered_at: (row.safka_registered_at as string | null) ?? null,
+    },
+    currentUserId
+  );
+}
+
+/** Server-component helper: registration state + current admin from session. */
+export async function getOrderRegistrationState(
+  orderId: string
+): Promise<OrderRegistrationState | null> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return readOrderRegistrationState(supabase, orderId, user?.id ?? null);
 }
 
 /** Dashboard stats via the SECURITY DEFINER RPC (admin-only inside). */

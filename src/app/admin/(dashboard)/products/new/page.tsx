@@ -2,14 +2,16 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ProductForm } from "@/components/admin/product-form";
 import { getCategories } from "@/lib/db/categories";
+import { getProductOptionsAdmin } from "@/lib/db/products";
 import { getStoreSettings } from "@/lib/db/settings";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminNewProductPage() {
-  const [categories, settings] = await Promise.all([
+  const [categories, settings, productOptions] = await Promise.all([
     getCategories(),
     getStoreSettings(),
+    getProductOptionsAdmin(),
   ]);
 
   return (
@@ -32,6 +34,7 @@ export default async function AdminNewProductPage() {
         mode="create"
         categories={categories}
         platforms={settings.productPlatforms}
+        bundleProductOptions={productOptions}
       />
     </div>
   );

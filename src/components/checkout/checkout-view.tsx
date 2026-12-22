@@ -24,12 +24,25 @@ import {
 import { trackMeta } from "@/lib/meta/pixel";
 import { checkoutCustomerSchema } from "@/lib/validation/checkout";
 import { GOVERNORATES, MAX_QTY_PER_LINE } from "@/lib/constants";
+import { getGovernorateCities } from "@/lib/locations";
 import { formatNumber, formatPrice } from "@/lib/format";
-import type { AppliedCoupon, CartQuote } from "@/lib/checkout-types";
+import type {
+  AppliedCoupon,
+  CartQuote,
+  QuoteLine,
+} from "@/lib/checkout-types";
+
+function effectiveUnitPrice(line: QuoteLine): number {
+  if (line.available && line.lineSubtotal !== null && line.quantity > 0) {
+    return Math.round((line.lineSubtotal / line.quantity) * 100) / 100;
+  }
+  return line.price;
+}
 
 type FormState = {
   fullName: string;
   phone: string;
+  alternatePhone: string;
   governorate: string;
   city: string;
   address: string;
@@ -39,6 +52,7 @@ type FormState = {
 const INITIAL_FORM: FormState = {
   fullName: "",
   phone: "",
+  alternatePhone: "",
   governorate: "",
   city: "",
   address: "",
@@ -59,10 +73,30 @@ export function CheckoutView() {
   // Coupon state
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponSubtotal, setCouponSubtotal] = useState<number | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponChecking, setCouponChecking] = useState(false);
+  const [quoteRefreshKey, setQuoteRefreshKey] = useState(0);
+  const [completedOrder, setCompletedOrder] = useState<{
+    orderNumber: string;
+    total: number;
+  } | null>(null);
   const [, startNavigation] = useTransition();
   const submittedRef = useRef(false);
+
+  // Re-quote whenever the actual cart lines change (not just when the cart
+  // becomes empty), so removing an unavailable line refreshes availability.
+  // Prices/stock returned by syncQuotes do not change this signature, which
+  // avoids a quote <-> sync loop.
+  const itemsKey = JSON.stringify(
+    items.map((item) => [
+      item.productId,
+      item.size,
+      item.color ?? null,
+      item.quantity,
+    ])
+  );
+  const quoteSubtotal = quote?.subtotal ?? null;
 
   // initiate_checkout — once per checkout visit when the quote loads.
   const initiateTrackedRef = useRef(false);
@@ -81,22 +115,38 @@ export function CheckoutView() {
         contents: availableLines.map((line) => ({
           id: line.productId,
           quantity: line.quantity,
-          item_price: line.price,
+          item_price: effectiveUnitPrice(line),
         })),
       },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote]);
 
-  // Fetch server-authoritative prices/stock/shipping for the summary.
-  // Re-quoted when the governorate changes (per-governorate fees).
+  // Drop a coupon whose validated subtotal no longer matches the cart.
   useEffect(() => {
-    if (count === 0) {
+    if (
+      appliedCoupon &&
+      couponSubtotal !== null &&
+      quoteSubtotal !== null &&
+      quoteSubtotal !== couponSubtotal
+    ) {
+      setAppliedCoupon(null);
+      setCouponSubtotal(null);
+      setCouponError("تغيرت قيمة السلة — أعد تطبيق كود الخصم");
+    }
+  }, [appliedCoupon, couponSubtotal, quoteSubtotal]);
+
+  // Fetch server-authoritative prices/stock/shipping for the summary.
+  // Re-quoted when cart lines change, when the governorate changes
+  // (per-governorate fees), or after a rejected order (e.g. stock changed).
+  useEffect(() => {
+    if (items.length === 0) {
+      setQuote(null);
       setQuoteLoading(false);
       return;
     }
     let cancelled = false;
-    if (!quote) setQuoteLoading(true);
+    setQuoteLoading(true);
     getCartQuoteAction(
       items.map((i) => ({
         productId: i.productId,
@@ -121,6 +171,9 @@ export function CheckoutView() {
               price: l.price,
               maxStock: Math.max(0, Math.min(l.stock, MAX_QTY_PER_LINE)),
               freeShipping: l.freeShipping,
+              quantityTiers: l.quantityTiers,
+              bundleProductId: l.bundleProductId,
+              bundlePrice: l.bundlePrice,
             }))
         );
       })
@@ -133,7 +186,25 @@ export function CheckoutView() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count === 0, form.governorate]);
+  }, [itemsKey, form.governorate, quoteRefreshKey]);
+
+  if (completedOrder) {
+    return (
+      <div className="container-page py-16 text-center sm:py-20">
+        <p className="text-base font-semibold">
+          تم تأكيد طلبك بنجاح — جاري تحويلك لصفحة الطلب...
+        </p>
+        <Link
+          href={`/order-success?order=${encodeURIComponent(
+            completedOrder.orderNumber
+          )}&total=${encodeURIComponent(String(completedOrder.total))}`}
+          className="mt-4 inline-block text-sm font-semibold text-brand-ink underline"
+        >
+          عرض تفاصيل الطلب
+        </Link>
+      </div>
+    );
+  }
 
   if (count === 0) {
     return (
@@ -161,6 +232,20 @@ export function CheckoutView() {
   const displayShippingFee = pendingGovernorate ? 0 : (quote?.shippingFee ?? 0);
   const displayTotalBeforeDiscount =
     quote && pendingGovernorate ? quote.subtotal : (quote?.total ?? 0);
+  const offerDiscount =
+    quote?.lines.reduce(
+      (sum, line) => sum + (line.available ? (line.discount ?? 0) : 0),
+      0
+    ) ?? 0;
+  const offerRegularSubtotal =
+    quote?.lines.reduce(
+      (sum, line) =>
+        sum +
+        (line.available
+          ? (line.regularSubtotal ?? line.lineSubtotal ?? 0)
+          : 0),
+      0
+    ) ?? 0;
 
   function update<K extends keyof FormState>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -171,6 +256,19 @@ export function CheckoutView() {
       return next;
     });
   }
+
+  function handleGovernorateChange(value: string) {
+    setForm((f) => ({ ...f, governorate: value, city: "" }));
+    setFieldErrors((prev) => {
+      if (!prev.governorate && !prev.city) return prev;
+      const next = { ...prev };
+      delete next.governorate;
+      delete next.city;
+      return next;
+    });
+  }
+
+  const governorateCities = getGovernorateCities(form.governorate);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -193,7 +291,7 @@ export function CheckoutView() {
       return;
     }
 
-    if (!quote || !quote.allAvailable) {
+    if (quoteLoading || !quote || !quote.allAvailable) {
       toast({
         variant: "error",
         title: "راجع سلتك قبل التأكيد",
@@ -239,9 +337,13 @@ export function CheckoutView() {
           .map((l) => ({
             id: l.productId,
             quantity: l.quantity,
-            item_price: l.price,
+            item_price: effectiveUnitPrice(l),
           }));
 
+        setCompletedOrder({
+          orderNumber: result.orderNumber,
+          total: result.total,
+        });
         cartStore.clear();
         trackMeta(
           "Purchase",
@@ -261,12 +363,36 @@ export function CheckoutView() {
           title: "تم تأكيد طلبك بنجاح",
         });
         startNavigation(() => {
-          router.replace(`/order-success?order=${result.orderNumber}`);
+          router.replace(
+            `/order-success?order=${encodeURIComponent(
+              result.orderNumber
+            )}&total=${encodeURIComponent(String(result.total))}`
+          );
         });
       } else {
         submittedRef.current = false;
         setIsSubmitting(false);
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+        if (result.errorCode?.startsWith("COUPON_")) {
+          setAppliedCoupon(null);
+          setCouponSubtotal(null);
+          setCouponError(result.error);
+        }
+        // Stock/variant changes after the quote loaded: refresh so the
+        // customer can see and remove the affected line.
+        if (
+          result.errorCode &&
+          [
+            "OUT_OF_STOCK",
+            "PRODUCT_NOT_AVAILABLE",
+            "PRODUCT_NOT_FOUND",
+            "INVALID_SIZE",
+            "INVALID_COLOR",
+            "INVALID_QUANTITY",
+          ].includes(result.errorCode)
+        ) {
+          setQuoteRefreshKey((key) => key + 1);
+        }
         toast({
           variant: "error",
           title: result.error,
@@ -322,44 +448,70 @@ export function CheckoutView() {
             placeholder="مثال: أحمد محمد"
           />
 
-          <Input
-            label="رقم الهاتف"
-            name="phone"
-            type="tel"
-            inputMode="numeric"
-            dir="ltr"
-            className="text-left"
-            value={form.phone}
-            onChange={(e) =>
-              update("phone", e.target.value.replace(/[^\d+]/g, ""))
-            }
-            error={fieldErrors.phone}
-            hint="سنتواصل معك على هذا الرقم لتأكيد الطلب"
-            required
-            autoComplete="tel"
-            placeholder="01012345678"
-          />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Input
+              label="رقم الهاتف"
+              name="phone"
+              type="tel"
+              inputMode="numeric"
+              dir="ltr"
+              className="text-left"
+              value={form.phone}
+              onChange={(e) =>
+                update("phone", e.target.value.replace(/[^\d+]/g, ""))
+              }
+              error={fieldErrors.phone}
+              hint="سنتواصل معك على هذا الرقم لتأكيد الطلب"
+              required
+              autoComplete="tel"
+              placeholder="01012345678"
+            />
+
+            <Input
+              label="رقم الهاتف البديل (اختياري)"
+              name="alternatePhone"
+              type="tel"
+              inputMode="numeric"
+              dir="ltr"
+              className="text-left"
+              value={form.alternatePhone}
+              onChange={(e) =>
+                update("alternatePhone", e.target.value.replace(/[^\d+]/g, ""))
+              }
+              error={fieldErrors.alternatePhone}
+              hint="اختياري — مفيد لو تعذر التواصل على الرقم الأساسي"
+              autoComplete="off"
+              placeholder="01098765432"
+            />
+          </div>
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Select
               label="المحافظة"
               name="governorate"
               value={form.governorate}
-              onChange={(e) => update("governorate", e.target.value)}
+              onChange={(e) => handleGovernorateChange(e.target.value)}
               error={fieldErrors.governorate}
               required
               placeholder="اختر المحافظة"
               options={GOVERNORATES.map((g) => ({ value: g, label: g }))}
             />
 
-            <Input
+            <Select
               label="المدينة / المنطقة"
               name="city"
               value={form.city}
               onChange={(e) => update("city", e.target.value)}
               error={fieldErrors.city}
               required
-              placeholder="مثال: مدينة نصر"
+              disabled={!form.governorate}
+              placeholder={
+                form.governorate ? "اختر المدينة" : "اختر المحافظة أولًا"
+              }
+              options={governorateCities.map((city) => ({
+                value: city,
+                label: city,
+              }))}
             />
           </div>
 
@@ -438,7 +590,19 @@ export function CheckoutView() {
                     </p>
                     {line.available ? (
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-bold text-brand-ink">
-                        {formatPrice(line.lineSubtotal ?? 0)}
+                        {(line.discount ?? 0) > 0 ? (
+                          <s className="text-xs font-normal text-muted">
+                            {formatPrice(
+                              line.regularSubtotal ?? line.lineSubtotal ?? 0
+                            )}
+                          </s>
+                        ) : null}
+                        <span>{formatPrice(line.lineSubtotal ?? 0)}</span>
+                        {(line.discount ?? 0) > 0 ? (
+                          <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand-ink">
+                            وفر {formatPrice(line.discount ?? 0)}
+                          </span>
+                        ) : null}
                         {line.freeShipping ? (
                           <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-ink">
                             شحن مجاني
@@ -480,6 +644,22 @@ export function CheckoutView() {
 
           {quote && quote.subtotal > 0 ? (
             <div className="mt-5 space-y-3 border-t border-line pt-5 text-sm">
+              {offerDiscount > 0 ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">المجموع قبل العروض</span>
+                    <span className="font-semibold">
+                      {formatPrice(offerRegularSubtotal)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-brand-ink">توفير العروض</span>
+                    <span className="font-semibold text-brand-ink">
+                      −{formatPrice(offerDiscount)}
+                    </span>
+                  </div>
+                </>
+              ) : null}
               <div className="flex items-center justify-between">
                 <span className="text-muted">المجموع الفرعي</span>
                 <span className="font-semibold">{formatPrice(quote.subtotal)}</span>
@@ -511,7 +691,10 @@ export function CheckoutView() {
                     {appliedCoupon.label}
                     <button
                       type="button"
-                      onClick={() => setAppliedCoupon(null)}
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponSubtotal(null);
+                      }}
                       className="grid size-5 cursor-pointer place-items-center rounded text-muted hover:text-danger"
                       aria-label="إزالة الكوبون"
                     >
@@ -580,6 +763,7 @@ export function CheckoutView() {
                         setCouponChecking(false);
                         if (result.ok) {
                           setAppliedCoupon(result.coupon);
+                          setCouponSubtotal(quote.subtotal);
                           setCouponInput("");
                         } else {
                           setCouponError(result.error);

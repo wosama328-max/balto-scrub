@@ -96,8 +96,21 @@ export async function saveProductAction(
     ? imageColorsParsed
     : [];
 
+  let quantityTiersParsed: unknown;
+  try {
+    quantityTiersParsed = JSON.parse(
+      String(formData.get("quantityTiers") ?? "[]")
+    );
+  } catch {
+    quantityTiersParsed = [];
+  }
+
   const oldPriceRaw = String(formData.get("oldPrice") ?? "").trim();
   const categoryRaw = String(formData.get("categoryId") ?? "").trim();
+  const bundleProductIdRaw = String(
+    formData.get("bundleProductId") ?? ""
+  ).trim();
+  const bundlePriceRaw = String(formData.get("bundlePrice") ?? "").trim();
 
   const parsed = productFormSchema.safeParse({
     name: String(formData.get("name") ?? ""),
@@ -119,6 +132,9 @@ export async function saveProductAction(
     freeShipping: formData.get("freeShipping") === "true",
     sizes: sizesParsed,
     colors: colorsParsed,
+    quantityTiers: quantityTiersParsed,
+    bundleProductId: bundleProductIdRaw === "" ? null : bundleProductIdRaw,
+    bundlePrice: bundlePriceRaw === "" ? null : bundlePriceRaw,
   });
 
   if (!parsed.success) {
@@ -166,6 +182,47 @@ export async function saveProductAction(
         platform: "منصة التوريد غير متاحة — اختر منصة من الإعدادات",
       },
     };
+  }
+
+  // ---- complementary bundle partner validation ----
+  if (data.bundleProductId) {
+    if (id && data.bundleProductId === id) {
+      return {
+        status: "error",
+        message: "يرجى تصحيح الحقول المطلوبة",
+        fieldErrors: { bundleProductId: "لا يمكن ربط المنتج بنفسه" },
+      };
+    }
+    const { data: partner, error: partnerError } = await supabase
+      .from("products")
+      .select("id, price")
+      .eq("id", data.bundleProductId)
+      .maybeSingle();
+    if (partnerError || !partner) {
+      return {
+        status: "error",
+        message: "يرجى تصحيح الحقول المطلوبة",
+        fieldErrors: { bundleProductId: "المنتج المرافق غير موجود" },
+      };
+    }
+    const partnerPrice = Number(
+      (partner as { price?: number | string }).price ?? 0
+    );
+    if (
+      Number.isFinite(partnerPrice) &&
+      partnerPrice > 0 &&
+      data.bundlePrice !== null &&
+      data.bundlePrice >= data.price + partnerPrice
+    ) {
+      return {
+        status: "error",
+        message: "يرجى تصحيح الحقول المطلوبة",
+        fieldErrors: {
+          bundlePrice:
+            "سعر الباقة يجب أن يكون أقل من سعر المنتجين معًا",
+        },
+      };
+    }
   }
 
   // ---- slug uniqueness ----
@@ -223,6 +280,9 @@ export async function saveProductAction(
     is_active: data.isActive,
     featured: data.featured,
     free_shipping: data.freeShipping,
+    quantity_tiers: data.quantityTiers,
+    bundle_product_id: data.bundleProductId,
+    bundle_price: data.bundlePrice,
   };
 
   // ---- create or update ----

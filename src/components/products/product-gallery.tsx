@@ -69,7 +69,7 @@ export function ProductGallery({
             alt={active.alt ?? name}
             width={1200}
             height={1500}
-            priority
+            preload
             sizes="(max-width: 1024px) 100vw, 50vw"
             className="block h-auto w-full object-contain"
           />

@@ -19,7 +19,7 @@ export function MaintenanceView({ settings }: { settings: StoreSettings }) {
         width={96}
         height={96}
         className="size-20 rounded-xl object-contain"
-        priority
+        preload
       />
 
       <div className="mt-8 grid size-16 place-items-center rounded-full border border-brand-line bg-brand-soft">

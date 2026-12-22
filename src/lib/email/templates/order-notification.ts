@@ -11,6 +11,7 @@ export type OrderNotificationData = {
   createdAtLabel: string;
   customerName: string;
   phone: string;
+  alternatePhone?: string | null;
   governorate: string;
   city: string;
   address: string;
@@ -107,6 +108,14 @@ export function renderOrderNotificationEmail(
                   <td style="padding:6px 0;color:${MUTED};">الهاتف</td>
                   <td style="padding:6px 0;color:${INK};font-weight:600;direction:ltr;text-align:right;">${escapeHtml(data.phone)}</td>
                 </tr>
+                ${
+                  data.alternatePhone
+                    ? `<tr>
+                  <td style="padding:6px 0;color:${MUTED};">الهاتف البديل</td>
+                  <td style="padding:6px 0;color:${INK};font-weight:600;direction:ltr;text-align:right;">${escapeHtml(data.alternatePhone)}</td>
+                </tr>`
+                    : ""
+                }
                 <tr>
                   <td style="padding:6px 0;color:${MUTED};">المحافظة</td>
                   <td style="padding:6px 0;color:${INK};">${escapeHtml(data.governorate)}</td>

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
-import { getProductByIdAdmin } from "@/lib/db/products";
+import {
+  getProductByIdAdmin,
+  getProductOptionsAdmin,
+} from "@/lib/db/products";
 import { getCategories } from "@/lib/db/categories";
 import { getStoreSettings } from "@/lib/db/settings";
 import { ProductForm } from "@/components/admin/product-form";
@@ -24,10 +27,11 @@ export default async function AdminEditProductPage({
   if (!UUID_REGEX.test(id)) notFound();
 
   const { saved, warning } = await searchParams;
-  const [product, categories, settings] = await Promise.all([
+  const [product, categories, settings, productOptions] = await Promise.all([
     getProductByIdAdmin(id),
     getCategories(),
     getStoreSettings(),
+    getProductOptionsAdmin(),
   ]);
   if (!product) notFound();
 
@@ -52,6 +56,9 @@ export default async function AdminEditProductPage({
         product={product}
         categories={categories}
         platforms={settings.productPlatforms}
+        bundleProductOptions={productOptions.filter(
+          (option) => option.id !== product.id
+        )}
         saved={saved === "1"}
         warning={warning === "1"}
       />
