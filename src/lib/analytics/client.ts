@@ -6,6 +6,10 @@ import {
   type ClientAnalyticsEventType,
 } from "@/lib/meta/events";
 import { trackMeta } from "@/lib/meta/pixel";
+import {
+  buildDataLayerEvent,
+  pushDataLayer,
+} from "@/lib/analytics/data-layer";
 
 /**
  * Browser-side analytics client.
@@ -481,6 +485,16 @@ export function trackAnalyticsEvent(input: TrackEventInput): void {
   if (metaName) {
     trackMeta(metaName, metaData ?? {}, eventId);
   }
+
+  pushDataLayer(
+    buildDataLayerEvent({
+      eventType: input.eventType,
+      productId: input.productId,
+      productSlug: input.productSlug,
+      value: input.value,
+      metadata: input.metadata,
+    })
+  );
 
   postTrack({
     type: "event",

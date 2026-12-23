@@ -22,6 +22,7 @@ import {
   trackAnalyticsEvent,
 } from "@/lib/analytics/client";
 import { trackMeta } from "@/lib/meta/pixel";
+import { savePurchaseItems } from "@/lib/analytics/data-layer";
 import { checkoutCustomerSchema } from "@/lib/validation/checkout";
 import { GOVERNORATES, MAX_QTY_PER_LINE } from "@/lib/constants";
 import { getGovernorateCities } from "@/lib/locations";
@@ -116,6 +117,14 @@ export function CheckoutView() {
           id: line.productId,
           quantity: line.quantity,
           item_price: effectiveUnitPrice(line),
+        })),
+        items: availableLines.map((line) => ({
+          id: line.productId,
+          name: line.name,
+          price: effectiveUnitPrice(line),
+          quantity: line.quantity,
+          size: line.size,
+          color: line.color,
         })),
       },
     });
@@ -340,6 +349,19 @@ export function CheckoutView() {
             item_price: effectiveUnitPrice(l),
           }));
 
+        savePurchaseItems(
+          result.orderNumber,
+          quote.lines
+            .filter((l) => l.available)
+            .map((l) => ({
+              item_id: l.productId,
+              item_name: l.name,
+              item_variant:
+                [l.size, l.color].filter(Boolean).join(" / ") || undefined,
+              price: effectiveUnitPrice(l),
+              quantity: l.quantity,
+            }))
+        );
         setCompletedOrder({
           orderNumber: result.orderNumber,
           total: result.total,

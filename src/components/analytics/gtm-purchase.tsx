@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-
-declare global {
-  interface Window {
-    dataLayer?: unknown[];
-  }
-}
+import {
+  buildPurchaseDataLayerEvent,
+  pushDataLayer,
+  readPurchaseItems,
+} from "@/lib/analytics/data-layer";
 
 /**
  * Pushes the purchase event to the GTM dataLayer once per order so the
@@ -35,18 +34,14 @@ export function GtmPurchaseTracker({
       // sessionStorage may be blocked — transaction_id still dedupes.
     }
 
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
-      event: "purchase",
-      transaction_id: transactionId,
-      value,
-      currency,
-      ecommerce: {
-        transaction_id: transactionId,
+    pushDataLayer(
+      buildPurchaseDataLayerEvent({
+        transactionId,
         value,
         currency,
-      },
-    });
+        items: readPurchaseItems(transactionId),
+      })
+    );
 
     try {
       window.sessionStorage.setItem(storageKey, "1");

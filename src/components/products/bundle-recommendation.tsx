@@ -116,6 +116,24 @@ export function BundleRecommendation({
         color: selectedColor,
         bundleProductId: partner.id,
         bundlePrice,
+        items: [
+          {
+            id: product.id,
+            name: product.name,
+            price: product.price,
+            quantity: 1,
+            size: mainSizeRow.size,
+            color: selectedColor,
+          },
+          {
+            id: partner.id,
+            name: partner.name,
+            price: partner.price,
+            quantity: 1,
+            size: partnerSizeRow.size,
+            color: null,
+          },
+        ],
       },
     });
 
