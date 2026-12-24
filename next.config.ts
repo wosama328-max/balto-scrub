@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    // Vercel image optimization quota is exhausted; serve images directly
+    // from their source (Supabase Storage / Safka CDN / public assets) so
+    // next/image never hits /_next/image (OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED).
+    unoptimized: true,
     remotePatterns: [
       { protocol: "https", hostname: "**.supabase.co" },
       { protocol: "https", hostname: "**.supabase.in" },
