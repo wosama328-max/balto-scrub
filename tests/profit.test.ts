@@ -51,12 +51,38 @@ describe("calcOrderProfit", () => {
     ).toBe(134);
   });
 
-  it("never deducts free-shipping cost from profit", () => {
+  it("deducts absorbed free-shipping cost from product profit", () => {
     expect(
       calcOrderProfit({
         subtotal: 500,
         discount: 0,
         itemsCost: 300,
+        shippingFee: 0,
+        shippingCost: 65,
+      })
+    ).toBe(135);
+  });
+
+  it("treats paid shipping as pass-through (no profit and no loss)", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 500,
+        discount: 0,
+        itemsCost: 300,
+        shippingFee: 65,
+        shippingCost: 65,
+      })
+    ).toBe(200);
+  });
+
+  it("never adds extra collected shipping to profit", () => {
+    expect(
+      calcOrderProfit({
+        subtotal: 500,
+        discount: 0,
+        itemsCost: 300,
+        shippingFee: 100,
+        shippingCost: 60,
       })
     ).toBe(200);
   });

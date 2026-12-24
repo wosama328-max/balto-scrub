@@ -26,7 +26,14 @@ import {
   type AnalyticsBreakdown,
   type AnalyticsSession,
 } from "@/lib/db/analytics";
-import { formatDateTime, formatDuration, formatNumber, formatPrice } from "@/lib/format";
+import {
+  STORE_TIMEZONE,
+  formatDateTime,
+  formatDuration,
+  formatNumber,
+  formatPrice,
+  parseDateOnly,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -54,9 +61,10 @@ const DEVICE_LABELS: Record<string, string> = {
 
 function dayLabel(day: string): string {
   try {
-    const date = new Date(`${day}T00:00:00`);
+    const date = parseDateOnly(day);
     return new Intl.DateTimeFormat("ar-EG", {
       numberingSystem: "latn",
+      timeZone: STORE_TIMEZONE,
       day: "2-digit",
       month: "2-digit",
     }).format(date);

@@ -18,6 +18,7 @@ import {
   formatDateTime,
   formatWeekday,
   formatDuration,
+  parseDateOnly,
 } from "@/lib/format";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { cn } from "@/lib/utils";
@@ -63,7 +64,7 @@ function SalesChart({ data }: { data: DashboardStats["salesLast7Days"] }) {
 
       <div className="flex h-44 items-end justify-between gap-2 sm:gap-3">
         {data.map((day) => {
-          const date = new Date(`${day.day}T00:00:00`);
+          const date = parseDateOnly(day.day);
           const heightPercent = Math.max(4, (day.total / max) * 100);
           return (
             <div

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getStoreDayRange } from "@/lib/format";
 import type { ActionResult } from "@/lib/checkout-types";
 
 const UUID_REGEX =
@@ -80,13 +81,18 @@ export async function saveCouponAction(
   }
 
   const d = parsed.data;
+  const expiresRange =
+    d.expiresAt === "" ? null : getStoreDayRange(d.expiresAt);
   const payload = {
     code: d.code,
     type: d.type,
     value: d.value,
     min_subtotal: d.minSubtotal,
     max_uses: d.maxUses === "" ? null : d.maxUses,
-    expires_at: d.expiresAt === "" ? null : new Date(`${d.expiresAt}T23:59:59`).toISOString(),
+    expires_at:
+      expiresRange === null
+        ? null
+        : new Date(expiresRange.end.getTime() - 1000).toISOString(),
   };
 
   const { error } = await supabase.from("coupons").insert(payload);

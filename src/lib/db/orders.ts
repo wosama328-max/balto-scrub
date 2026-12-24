@@ -12,6 +12,7 @@ import type {
   OrderWithItems,
   OrderStatus,
 } from "@/lib/db/types";
+import { getStoreDayRange } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
@@ -98,12 +99,11 @@ export async function getOrders(
     );
   }
 
-  if (filters.date && /^\d{4}-\d{2}-\d{2}$/.test(filters.date)) {
-    const start = new Date(`${filters.date}T00:00:00`);
-    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const dayRange = filters.date ? getStoreDayRange(filters.date) : null;
+  if (dayRange) {
     query = query
-      .gte("created_at", start.toISOString())
-      .lt("created_at", end.toISOString());
+      .gte("created_at", dayRange.start.toISOString())
+      .lt("created_at", dayRange.end.toISOString());
   }
 
   const page = Math.max(1, filters.page ?? 1);

@@ -279,6 +279,36 @@ export type CustomerInfo = {
   updatedAt: string;
 };
 
+export type CheckoutDraftItem = {
+  productId: string;
+  name: string;
+  size: string;
+  color: string | null;
+  quantity: number;
+  price: number;
+  imageUrl: string | null;
+};
+
+/** A saved incomplete checkout (shown under /admin/abandoned-carts). */
+export type CheckoutDraftInfo = {
+  id: string;
+  draftKey: string;
+  status: "open" | "converted";
+  fullName: string;
+  phone: string;
+  alternatePhone: string;
+  governorate: string;
+  city: string;
+  address: string;
+  notes: string;
+  items: CheckoutDraftItem[];
+  subtotal: number;
+  convertedOrderNumber: string | null;
+  convertedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type OrderWithItems = {
   order: OrderRow;
   items: OrderItemRow[];

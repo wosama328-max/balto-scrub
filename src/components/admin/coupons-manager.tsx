@@ -14,7 +14,7 @@ import {
   toggleCouponActiveAction,
   type CouponFormState,
 } from "@/actions/admin/coupons";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, STORE_TIMEZONE } from "@/lib/format";
 import type { ActionResult } from "@/lib/checkout-types";
 
 export type CouponRow = {
@@ -96,7 +96,7 @@ export function CouponsManager({ coupons }: { coupons: CouponRow[] }) {
                     {` · استُخدم ${coupon.usedCount} مرة`}
                     {coupon.maxUses !== null ? ` من ${coupon.maxUses}` : ""}
                     {coupon.expiresAt
-                      ? ` · ينتهي ${new Date(coupon.expiresAt).toLocaleDateString("ar-EG")}`
+                      ? ` · ينتهي ${new Date(coupon.expiresAt).toLocaleDateString("ar-EG", { timeZone: STORE_TIMEZONE })}`
                       : ""}
                   </p>
                 </div>

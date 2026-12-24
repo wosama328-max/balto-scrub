@@ -15,7 +15,16 @@ import {
   createOrderAction,
   validateCouponAction,
 } from "@/actions/checkout";
+import {
+  convertCheckoutDraftAction,
+  saveCheckoutDraftAction,
+} from "@/actions/checkout-draft";
 import { cartStore, useCart } from "@/lib/cart/store";
+import {
+  clearCheckoutDraftKey,
+  getOrCreateCheckoutDraftKey,
+  getStoredCheckoutDraftKey,
+} from "@/lib/cart/draft-key";
 import {
   ensureAnalyticsSession,
   getStoredAttribution,
@@ -60,10 +69,13 @@ const INITIAL_FORM: FormState = {
   notes: "",
 };
 
+/** Debounce delay before auto-saving an incomplete checkout draft. */
+const CHECKOUT_DRAFT_SAVE_DELAY_MS = 1000;
+
 export function CheckoutView() {
   const router = useRouter();
   const { toast } = useToast();
-  const { items, count } = useCart();
+  const { items, count, subtotal: cartSubtotal } = useCart();
 
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -84,6 +96,7 @@ export function CheckoutView() {
   } | null>(null);
   const [, startNavigation] = useTransition();
   const submittedRef = useRef(false);
+  const lastDraftSignatureRef = useRef("");
 
   // Re-quote whenever the actual cart lines change (not just when the cart
   // becomes empty), so removing an unavailable line refreshes availability.
@@ -196,6 +209,69 @@ export function CheckoutView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsKey, form.governorate, quoteRefreshKey]);
+
+  // Auto-save incomplete checkouts (best-effort, admin-only visibility).
+  // The form is saved once the customer has typed something and the cart
+  // has items, debounced so we do not call the server on every keystroke.
+  const draftSubtotal = quote?.subtotal ?? cartSubtotal;
+  useEffect(() => {
+    if (count === 0 || items.length === 0 || submittedRef.current) return;
+    const hasCustomerData =
+      form.fullName.trim() !== "" ||
+      form.phone.trim() !== "" ||
+      form.alternatePhone.trim() !== "" ||
+      form.governorate.trim() !== "" ||
+      form.city.trim() !== "" ||
+      form.address.trim() !== "" ||
+      form.notes.trim() !== "";
+    if (!hasCustomerData) return;
+
+    const draftItems = items.map((item) => ({
+      productId: item.productId,
+      name: item.name,
+      size: item.size,
+      color: item.color,
+      quantity: item.quantity,
+      price: item.price,
+      imageUrl: item.image,
+    }));
+    const signature = JSON.stringify({
+      form,
+      items: draftItems,
+      subtotal: draftSubtotal,
+    });
+    if (signature === lastDraftSignatureRef.current) return;
+
+    const timer = setTimeout(() => {
+      if (submittedRef.current) return;
+      const draftKey = getOrCreateCheckoutDraftKey();
+      if (!draftKey) return;
+      lastDraftSignatureRef.current = signature;
+      void saveCheckoutDraftAction({
+        draftKey,
+        form: {
+          fullName: form.fullName,
+          phone: form.phone,
+          alternatePhone: form.alternatePhone,
+          governorate: form.governorate,
+          city: form.city,
+          address: form.address,
+          notes: form.notes,
+        },
+        items: draftItems,
+        subtotal: draftSubtotal,
+      })
+        .then((result) => {
+          if (!result.ok) lastDraftSignatureRef.current = "";
+        })
+        .catch(() => {
+          lastDraftSignatureRef.current = "";
+        });
+    }, CHECKOUT_DRAFT_SAVE_DELAY_MS);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsKey, form, draftSubtotal, count, completedOrder]);
 
   if (completedOrder) {
     return (
@@ -366,6 +442,16 @@ export function CheckoutView() {
           orderNumber: result.orderNumber,
           total: result.total,
         });
+        // Mark the saved draft as converted so it disappears from the
+        // admin's abandoned-carts list, then rotate the browser draft key.
+        const draftKey = getStoredCheckoutDraftKey();
+        if (draftKey) {
+          void convertCheckoutDraftAction(
+            draftKey,
+            result.orderNumber
+          ).catch(() => {});
+          clearCheckoutDraftKey();
+        }
         cartStore.clear();
         trackMeta(
           "Purchase",

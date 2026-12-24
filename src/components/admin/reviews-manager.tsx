@@ -13,6 +13,7 @@ import {
   approveReviewAction,
   deleteReviewAction,
 } from "@/actions/admin/reviews";
+import { STORE_TIMEZONE } from "@/lib/format";
 
 export type AdminReviewRow = {
   id: string;
@@ -72,7 +73,9 @@ export function ReviewsManager({ reviews }: { reviews: AdminReviewRow[] }) {
                   )}
                 </div>
                 <p className="text-xs text-muted">
-                  {new Date(review.createdAt).toLocaleDateString("ar-EG")}
+                  {new Date(review.createdAt).toLocaleDateString("ar-EG", {
+                    timeZone: STORE_TIMEZONE,
+                  })}
                 </p>
               </div>
 

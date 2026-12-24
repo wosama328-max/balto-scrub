@@ -64,11 +64,14 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
     (sum, item) => sum + (item.cost_price ?? 0) * item.quantity,
     0
   );
-  // Shipping (collected or free) is excluded from profit accounting.
+  // Free/waived shipping still costs the store according to the governorate,
+  // so that absorbed courier cost reduces product profit.
   const orderProfit = calcOrderProfit({
     subtotal: order.subtotal,
     discount: order.discount,
     itemsCost,
+    shippingFee: order.shipping_fee,
+    shippingCost: order.shipping_cost,
   });
 
   return (
@@ -275,7 +278,7 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
               {order.shipping_cost > 0 ? (
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">
-                    تكلفة الشحن الفعلية (خارج حساب الربح)
+                    تكلفة الشحن الفعلية (تُخصم من الربح عند الشحن المجاني)
                   </span>
                   <span className="font-semibold tabular-nums text-muted">
                     {formatPrice(order.shipping_cost)}
@@ -290,7 +293,7 @@ export default async function AdminOrderDetailsPage({ params }: PageProps) {
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted">
-                  صافي ربح الطلب (بدون الشحن)
+                  صافي ربح الطلب (بعد تكلفة الشحن المجاني)
                 </span>
                 <span
                   className={
