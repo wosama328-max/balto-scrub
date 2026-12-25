@@ -80,6 +80,7 @@ A production-ready Arabic RTL dropshipping storefront: guest checkout with cash-
 | Database / Auth / Storage | Supabase (Postgres RLS + Auth + Storage) |
 | Email | Resend (server-only) |
 | Telegram | Bot API via `fetch` (server-only) |
+| Images | Custom `next/image` loader → `/api/image` (sharp resize + WebP + long CDN/browser cache; no Vercel Image Optimization quota) |
 | Validation | Zod (shared client/server schemas) |
 | Tests | Vitest |
 
@@ -308,6 +309,7 @@ npm run dev        # http://localhost:3000
    - Run `sql/08_bitora_dropshipping.sql`, `sql/09_product_videos.sql`, `sql/10_analytics.sql`, `sql/11_shipping_settings.sql`, `sql/12_product_image_color.sql`, `sql/13_supplier_platforms.sql`, `sql/14_safka_integration.sql`, `sql/15_free_shipping_profit_crm.sql`, `sql/16_product_offers.sql`, `sql/17_checkout_alternate_phone.sql`, `sql/18_free_shipping_profit.sql`, `sql/19_safka_order_registration_lock.sql`, `sql/20_shipping_not_profit.sql`, `sql/21_free_shipping_cost_profit.sql`, `sql/22_checkout_drafts.sql` and `sql/23_ensure_shipping_cost_snapshot.sql` (and the earlier SQL files for a fresh DB).
    - Place a test order → verify it appears in `/admin/orders`, starts with `BT-`, and both the Resend email and Telegram message arrive.
    - Verify sourcing cost/profit appears in `/admin/products`, `/admin/orders/[id]` and `/admin`.
+   - Verify product images load through `/api/image?...` (resized WebP, `Cache-Control: ... s-maxage=31536000`) instead of `/_next/image`. This bypasses Vercel's paid Image Optimization quota; `sharp` must stay in `dependencies`.
    - Verify `https://your-domain/sitemap.xml` and `/robots.txt`.
    - Follow `docs/SEO.md` to verify Google Search Console, submit the sitemap, and enable GA4 (set `NEXT_PUBLIC_SITE_URL` to the live domain first).
    - Visit the site with a `utm_*` / `fbclid` link, browse and add to cart, then check `/admin/analytics` shows the session and funnel; confirm events arrive in Meta Events Manager (Test Events while `META_TEST_EVENT_CODE` is set).

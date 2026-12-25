@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import ReactDOM from "react-dom";
 import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
-import { getSiteUrl, getSupabasePublicConfig } from "@/lib/env";
+import { getSiteUrl } from "@/lib/env";
 import { SITE } from "@/lib/constants";
 import {
   SITE_KEYWORDS,
@@ -19,16 +18,6 @@ const plexArabic = IBM_Plex_Sans_Arabic({
   display: "swap",
   variable: "--font-plex-arabic",
 });
-
-// Images load straight from Supabase Storage / Unsplash (no image
-// optimizer) — preconnecting shaves DNS+TLS time off the first
-// image fetch, which matters most on mobile networks.
-let supabaseOrigin: string | null = null;
-try {
-  supabaseOrigin = new URL(getSupabasePublicConfig().supabaseUrl).origin;
-} catch {
-  supabaseOrigin = null;
-}
 
 const siteUrl = getSiteUrl();
 const defaultTitle = `${SITE.name} | ${SITE.tagline}`;
@@ -87,10 +76,6 @@ export const viewport: Viewport = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  // Hints the browser to open connections to the image hosts early.
-  if (supabaseOrigin) ReactDOM.preconnect(supabaseOrigin);
-  ReactDOM.preconnect("https://images.unsplash.com");
-
   return (
     <html lang="ar" dir="rtl" className={plexArabic.variable}>
       <body className="font-sans">
